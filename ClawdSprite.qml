@@ -7,9 +7,10 @@ Item {
     property bool facingRight: true
     property int frame: 0
 
+    readonly property bool walkAtlas: activity === "walk" || activity === "dance"
     readonly property int frameCount: activity === "wave" ? 17
-        : activity === "work" || activity === "walk" ? 16 : 12
-    readonly property int frameOffset: activity === "work" ? 17 : activity === "walk" ? 4 : 0
+        : activity === "work" || walkAtlas ? 16 : 12
+    readonly property int frameOffset: activity === "work" ? 17 : walkAtlas ? 4 : 0
     readonly property int atlasFrameCount: activity === "work" ? 43 : frameCount + frameOffset
     readonly property bool animated: ["work", "wave", "walk", "dizzy", "sleep", "dance", "love"].includes(activity)
     readonly property bool closedEyes: activity === "sleep" || activity === "dizzy"
@@ -17,7 +18,7 @@ Item {
     readonly property int cellHeight: activity === "work" ? 23 : activity === "wave" ? 22 : 17
     readonly property url atlas: activity === "work" ? "clawd-laptop.png"
         : activity === "wave" ? "clawd-wave.png"
-        : activity === "walk" || activity === "dance" ? "clawd-walk.png" : ""
+        : walkAtlas ? "clawd-walk.png" : ""
     onActivityChanged: frame = 0
 
     Timer {
@@ -53,7 +54,7 @@ Item {
             source: sprite.atlas
             smooth: false
             mirror: sprite.activity === "wave" ? sprite.facingRight
-                : (sprite.activity === "walk" || sprite.activity === "dance") && !sprite.facingRight
+                : sprite.walkAtlas && !sprite.facingRight
         }
     }
 
