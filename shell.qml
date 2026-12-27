@@ -94,7 +94,14 @@ ShellRoot {
                 running: true
                 stdout: SplitParser {
                     onRead: line => {
-                        const event = JSON.parse(line);
+                        if (!line.trim())
+                            return;
+                        let event;
+                        try {
+                            event = JSON.parse(line);
+                        } catch (_err) {
+                            return;
+                        }
                         if (event.type === "activity") {
                             desk.activeThreads = event.threads;
                             if (event.working) {
@@ -133,6 +140,8 @@ ShellRoot {
                     desk.agentWorking = false;
                     desk.activeThreads = [];
                     desk.waitingThreads = [];
+                    desk.waitingInitialized = false;
+                    desk.prevWaitingCount = 0;
                     restartBridge.restart();
                 }
             }
@@ -332,13 +341,13 @@ ShellRoot {
 
                 Timer {
                     id: endDance
-                    interval: 1200
+                    interval: 900
                     onTriggered: crab.dancing = false
                 }
 
                 Timer {
                     id: endLove
-                    interval: 1300
+                    interval: 950
                     onTriggered: crab.loving = false
                 }
 
@@ -533,7 +542,9 @@ ShellRoot {
                     id: reach
                     interval: 720
                     onTriggered: {
-                        if (pointer.containsMouse && !pointer.pressed && !crab.flying) {
+                        if (pointer.containsMouse && !pointer.pressed && !crab.flying
+                            && !crab.dancing && !crab.loving && !crab.dizzy && !crab.roaming
+                            && !inbox.visible) {
                             crab.facingRight = pointer.mouseX > crab.width / 2;
                             crab.wave = true;
                             endWave.restart();
@@ -586,7 +597,10 @@ ShellRoot {
                     height: 51
                     scale: saved.crabScale
                     rotation: crab.moving || crab.flying ? crab.tilt : crab.spinAngle
-                    Behavior on rotation { NumberAnimation { duration: 90 } }
+                    Behavior on rotation {
+                        enabled: crab.moving || crab.flying
+                        NumberAnimation { duration: 90 }
+                    }
                     transform: Scale {
                         origin.x: pose.width / 2
                         origin.y: pose.height
@@ -731,7 +745,7 @@ ShellRoot {
                 id: inbox
                 visible: false
                 property bool settingsOpen: false
-                width: Math.min(264, desk.width - 24)
+                width: Math.min(266, desk.width - 24)
                 height: content.implicitHeight + 24
                 x: Math.max(12, Math.min(desk.width - width - 12, crab.x + crab.width / 2 - width / 2))
                 y: Math.max(12, Math.min(desk.height - height - 12,
@@ -839,13 +853,25 @@ ShellRoot {
                         color: desk.popupBorder
                     }
 
-                    Item {
+                    Rectangle {
                         width: parent.width
-                        height: 22
+                        height: 28
+                        radius: 4
+                        color: openT3.containsMouse ? desk.popupBorder : "transparent"
+
                         Text {
                             anchors.left: parent.left
+                            anchors.leftMargin: 6
                             anchors.verticalCenter: parent.verticalCenter
-                            text: "Открыть T3 Code ↗"
+                            text: "Открыть T3 Code"
+                            color: openT3.containsMouse ? desk.popupText : desk.popupAccent
+                            font.pixelSize: 12
+                        }
+                        Text {
+                            anchors.right: parent.right
+                            anchors.rightMargin: 6
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "↗"
                             color: openT3.containsMouse ? desk.popupText : desk.popupAccent
                             font.pixelSize: 12
                         }
@@ -870,7 +896,7 @@ ShellRoot {
 
                         Text {
                             anchors.left: parent.left
-                            anchors.leftMargin: 4
+                            anchors.leftMargin: 6
                             anchors.verticalCenter: parent.verticalCenter
                             text: "Настройки"
                             color: desk.popupText
@@ -1025,7 +1051,8 @@ ShellRoot {
                 width: Math.min(300, desk.width - 24)
                 height: message.implicitHeight + 26
                 x: Math.max(12, Math.min(desk.width - width - 12, crab.x + crab.width / 2 - width / 2))
-                y: crab.y - height >= 12 ? crab.y - height : crab.y + crab.height
+                y: Math.max(12, Math.min(desk.height - height - 12,
+                    crab.y - height >= 12 ? crab.y - height : crab.y + crab.height))
                 radius: 12
                 color: desk.popupSurface
                 border.color: desk.popupBorder
