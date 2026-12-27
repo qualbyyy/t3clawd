@@ -16,6 +16,7 @@ ShellRoot {
         property bool muted: false
         property bool roam: true
         property real crabScale: 1.0
+        property string language: "en"
     }
 
     PanelWindow {
@@ -70,15 +71,114 @@ ShellRoot {
             property bool waitingInitialized: false
             property int prevWaitingCount: 0
             property var activeThreads: []
+            readonly property var languages: ["en", "ru", "es", "de", "ja"]
+            readonly property var strings: ({
+                en: {
+                    waitingGroup: "Needs attention",
+                    activeGroup: "Running",
+                    needsReply: "Reply needed",
+                    needsApproval: "Approval needed",
+                    noThreads: "No active threads right now",
+                    untitled: "Untitled thread",
+                    openT3: "Open T3 Code",
+                    settings: "Settings",
+                    notifications: "Notifications",
+                    roaming: "Roaming",
+                    size: "Size",
+                    sizeSmall: "Small",
+                    sizeMedium: "Normal",
+                    sizeLarge: "Large",
+                    language: "Language",
+                    on: "On",
+                    off: "Off"
+                },
+                ru: {
+                    waitingGroup: "Ждут внимания",
+                    activeGroup: "В работе",
+                    needsReply: "Нужен ответ",
+                    needsApproval: "Нужно подтверждение",
+                    noThreads: "Сейчас нет активных тредов",
+                    untitled: "Тред без названия",
+                    openT3: "Открыть T3 Code",
+                    settings: "Настройки",
+                    notifications: "Уведомления",
+                    roaming: "Прогулки",
+                    size: "Размер",
+                    sizeSmall: "Мелкий",
+                    sizeMedium: "Обычный",
+                    sizeLarge: "Крупный",
+                    language: "Язык",
+                    on: "Вкл",
+                    off: "Выкл"
+                },
+                es: {
+                    waitingGroup: "Requiere atención",
+                    activeGroup: "En curso",
+                    needsReply: "Requiere respuesta",
+                    needsApproval: "Requiere aprobación",
+                    noThreads: "No hay hilos activos ahora",
+                    untitled: "Hilo sin título",
+                    openT3: "Abrir T3 Code",
+                    settings: "Ajustes",
+                    notifications: "Notificaciones",
+                    roaming: "Paseos",
+                    size: "Tamaño",
+                    sizeSmall: "Pequeño",
+                    sizeMedium: "Normal",
+                    sizeLarge: "Grande",
+                    language: "Idioma",
+                    on: "Sí",
+                    off: "No"
+                },
+                de: {
+                    waitingGroup: "Wartet auf dich",
+                    activeGroup: "Läuft",
+                    needsReply: "Antwort nötig",
+                    needsApproval: "Freigabe nötig",
+                    noThreads: "Gerade keine aktiven Threads",
+                    untitled: "Unbenannter Thread",
+                    openT3: "T3 Code öffnen",
+                    settings: "Einstellungen",
+                    notifications: "Mitteilungen",
+                    roaming: "Herumlaufen",
+                    size: "Größe",
+                    sizeSmall: "Klein",
+                    sizeMedium: "Normal",
+                    sizeLarge: "Groß",
+                    language: "Sprache",
+                    on: "An",
+                    off: "Aus"
+                },
+                ja: {
+                    waitingGroup: "要確認",
+                    activeGroup: "実行中",
+                    needsReply: "返信が必要",
+                    needsApproval: "承認が必要",
+                    noThreads: "アクティブなスレッドはありません",
+                    untitled: "無題のスレッド",
+                    openT3: "T3 Codeを開く",
+                    settings: "設定",
+                    notifications: "通知",
+                    roaming: "お散歩",
+                    size: "サイズ",
+                    sizeSmall: "小",
+                    sizeMedium: "中",
+                    sizeLarge: "大",
+                    language: "言語",
+                    on: "オン",
+                    off: "オフ"
+                }
+            })
+            readonly property var t: strings[saved.language] ?? strings.en
             readonly property var threadRows: waitingThreads.map(thread => ({
                 threadId: thread.threadId,
                 title: thread.title,
-                group: "Ждут внимания",
-                detail: thread.needsReply ? "Нужен ответ" : "Нужно подтверждение"
+                group: t.waitingGroup,
+                detail: thread.needsReply ? t.needsReply : t.needsApproval
             })).concat(activeThreads.map(thread => ({
                 threadId: thread.threadId,
                 title: thread.title,
-                group: "В работе",
+                group: t.activeGroup,
                 detail: ""
             })))
             property var themeColors: ({})
@@ -768,7 +868,7 @@ ShellRoot {
                     Text {
                         width: parent.width
                         visible: !desk.threadRows.length
-                        text: "Сейчас нет активных тредов"
+                        text: desk.t.noThreads
                         color: desk.popupMuted
                         font.pixelSize: 12
                     }
@@ -809,7 +909,7 @@ ShellRoot {
                                 spacing: 2
                                 Text {
                                     width: parent.width
-                                    text: entry.modelData.title || "Тред без названия"
+                                    text: entry.modelData.title || desk.t.untitled
                                     textFormat: Text.PlainText
                                     elide: Text.ElideRight
                                     color: desk.popupText
@@ -863,7 +963,7 @@ ShellRoot {
                             anchors.left: parent.left
                             anchors.leftMargin: 6
                             anchors.verticalCenter: parent.verticalCenter
-                            text: "Открыть T3 Code"
+                            text: desk.t.openT3
                             color: openT3.containsMouse ? desk.popupText : desk.popupAccent
                             font.pixelSize: 12
                         }
@@ -898,7 +998,7 @@ ShellRoot {
                             anchors.left: parent.left
                             anchors.leftMargin: 6
                             anchors.verticalCenter: parent.verticalCenter
-                            text: "Настройки"
+                            text: desk.t.settings
                             color: desk.popupText
                             font.pixelSize: 12
                         }
@@ -934,7 +1034,7 @@ ShellRoot {
                                 anchors.left: parent.left
                                 anchors.leftMargin: 8
                                 anchors.verticalCenter: parent.verticalCenter
-                                text: "Уведомления"
+                                text: desk.t.notifications
                                 color: desk.popupText
                                 font.pixelSize: 12
                             }
@@ -942,7 +1042,7 @@ ShellRoot {
                                 anchors.right: parent.right
                                 anchors.rightMargin: 8
                                 anchors.verticalCenter: parent.verticalCenter
-                                text: saved.muted ? "Выкл" : "Вкл"
+                                text: saved.muted ? desk.t.off : desk.t.on
                                 color: saved.muted ? desk.popupMuted : desk.popupAccent
                                 font.pixelSize: 11
                                 font.weight: Font.DemiBold
@@ -970,7 +1070,7 @@ ShellRoot {
                                 anchors.left: parent.left
                                 anchors.leftMargin: 8
                                 anchors.verticalCenter: parent.verticalCenter
-                                text: "Прогулки"
+                                text: desk.t.roaming
                                 color: desk.popupText
                                 font.pixelSize: 12
                             }
@@ -978,7 +1078,7 @@ ShellRoot {
                                 anchors.right: parent.right
                                 anchors.rightMargin: 8
                                 anchors.verticalCenter: parent.verticalCenter
-                                text: saved.roam ? "Вкл" : "Выкл"
+                                text: saved.roam ? desk.t.on : desk.t.off
                                 color: saved.roam ? desk.popupAccent : desk.popupMuted
                                 font.pixelSize: 11
                                 font.weight: Font.DemiBold
@@ -998,7 +1098,7 @@ ShellRoot {
 
                         Text {
                             x: 8
-                            text: "Размер"
+                            text: desk.t.size
                             color: desk.popupMuted
                             font.pixelSize: 11
                         }
@@ -1009,9 +1109,9 @@ ShellRoot {
 
                             Repeater {
                                 model: [
-                                    { value: 0.8, label: "Мелкий" },
-                                    { value: 1.0, label: "Обычный" },
-                                    { value: 1.25, label: "Крупный" }
+                                    { value: 0.8, label: desk.t.sizeSmall },
+                                    { value: 1.0, label: desk.t.sizeMedium },
+                                    { value: 1.25, label: desk.t.sizeLarge }
                                 ]
                                 delegate: Rectangle {
                                     id: sizeBtn
@@ -1037,6 +1137,48 @@ ShellRoot {
                                         hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: saved.crabScale = sizeBtn.modelData.value
+                                    }
+                                }
+                            }
+                        }
+
+                        Text {
+                            x: 8
+                            text: desk.t.language
+                            color: desk.popupMuted
+                            font.pixelSize: 11
+                        }
+
+                        Row {
+                            width: parent.width
+                            spacing: 4
+
+                            Repeater {
+                                model: desk.languages
+                                delegate: Rectangle {
+                                    id: langBtn
+                                    required property string modelData
+                                    readonly property bool active: saved.language === modelData
+                                    width: Math.floor((content.width - 16) / 5)
+                                    height: 28
+                                    radius: 4
+                                    color: langArea.containsMouse ? desk.popupBorder : "transparent"
+                                    border.color: active ? desk.popupAccent : desk.popupBorder
+                                    border.width: 1
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: langBtn.modelData.toUpperCase()
+                                        color: langBtn.active ? desk.popupAccent : desk.popupText
+                                        font.pixelSize: 10
+                                        font.weight: langBtn.active ? Font.DemiBold : Font.Normal
+                                    }
+                                    MouseArea {
+                                        id: langArea
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: saved.language = langBtn.modelData
                                     }
                                 }
                             }
