@@ -14,6 +14,8 @@ ShellRoot {
         property real horizontalPosition: -1
         property real verticalPosition: -1
         property bool muted: false
+        property bool roam: true
+        property real crabScale: 1.0
     }
 
     PanelWindow {
@@ -65,6 +67,8 @@ ShellRoot {
             property string noticeTitle: ""
             property string noticeBody: ""
             property var waitingThreads: []
+            property bool waitingInitialized: false
+            property int prevWaitingCount: 0
             property var activeThreads: []
             readonly property var threadRows: waitingThreads.map(thread => ({
                 threadId: thread.threadId,
@@ -100,7 +104,14 @@ ShellRoot {
                                 finishWork.restart();
                             }
                         } else if (event.type === "waiting") {
+                            const nextCount = event.threads.length;
                             desk.waitingThreads = event.threads;
+                            if (desk.waitingInitialized && nextCount > desk.prevWaitingCount) {
+                                crab.wave = true;
+                                endWave.restart();
+                            }
+                            desk.prevWaitingCount = nextCount;
+                            desk.waitingInitialized = true;
                         } else if (event.type === "theme") {
                             desk.themeColors = event.colors;
                         } else if (event.type === "notice") {
@@ -135,7 +146,11 @@ ShellRoot {
             Timer {
                 id: finishWork
                 interval: 2500
-                onTriggered: desk.agentWorking = false
+                onTriggered: {
+                    desk.agentWorking = false;
+                    crab.wave = true;
+                    endWave.restart();
+                }
             }
 
             Process {
@@ -172,12 +187,13 @@ ShellRoot {
 
             Item {
                 id: crab
-                width: 80
-                height: 62
-                x: Math.round(moving || flying ? dragX : desk.dockX)
-                y: Math.round(moving || flying ? dragY : desk.dockY)
+                width: Math.round(80 * saved.crabScale)
+                height: Math.round(62 * saved.crabScale)
+                x: Math.round(moving || flying || roaming ? dragX : desk.dockX)
+                y: Math.round(moving || flying || roaming ? dragY : desk.dockY)
                 property bool moving: false
                 property bool flying: false
+                property bool roaming: false
                 property bool dragged: false
                 property bool walking: false
                 property bool sleeping: false
@@ -186,6 +202,8 @@ ShellRoot {
                 property bool facingRight: true
                 property real dragX: 0
                 property real dragY: 0
+                property real roamTargetX: 0
+                property real roamTime: 0
                 property real speedX: 0
                 property real speedY: 0
                 property real motionTime: 0
@@ -204,11 +222,45 @@ ShellRoot {
                     : wave ? "wave"
                     : sleeping ? "sleep" : "idle"
                 readonly property bool canSleep: !pointer.containsMouse && !pointer.pressed
-                    && !flying && !desk.agentWorking && !banner.visible
+                    && !flying && !roaming && !desk.agentWorking && !banner.visible
                     && !desk.waitingThreads.length && !contextMenu.visible
+                readonly property bool canRoam: saved.roam && !moving && !flying && !sleeping
+                    && !dizzy && !wave && !desk.agentWorking && !pointer.pressed && !pointer.containsMouse
+                    && !inbox.visible && !contextMenu.visible && !banner.visible
+                    && !desk.waitingThreads.length
                 onCanSleepChanged: {
                     if (!canSleep)
                         sleeping = false;
+                }
+                onCanRoamChanged: {
+                    if (!canRoam && roaming)
+                        stopRoam();
+                }
+
+                function startRoam(): void {
+                    const span = 96;
+                    const dir = Math.random() < 0.5 ? -1 : 1;
+                    let target = desk.dockX + dir * (36 + Math.random() * span);
+                    if (target < desk.leftLimit || target > desk.rightLimit)
+                        target = desk.dockX - dir * (36 + Math.random() * span);
+                    target = Math.max(desk.leftLimit, Math.min(desk.rightLimit, target));
+                    if (Math.abs(target - desk.dockX) < 16)
+                        return;
+                    dragX = desk.dockX;
+                    dragY = desk.dockY;
+                    roamTargetX = target;
+                    roamTime = Date.now();
+                    facingRight = target > dragX;
+                    roaming = true;
+                    walking = true;
+                }
+
+                function stopRoam(): void {
+                    if (!roaming)
+                        return;
+                    roaming = false;
+                    walking = false;
+                    desk.park(dragX, dragY);
                 }
 
                 function hit(magnitude: real, vertical: bool): void {
@@ -277,6 +329,37 @@ ShellRoot {
                 }
 
                 Timer {
+                    id: roamPause
+                    interval: 14000
+                    running: crab.canRoam && !crab.roaming
+                    repeat: true
+                    onTriggered: {
+                        if (Math.random() < 0.65)
+                            crab.startRoam();
+                    }
+                }
+
+                Timer {
+                    id: roamStep
+                    interval: 16
+                    running: crab.roaming
+                    repeat: true
+                    onTriggered: {
+                        const now = Date.now();
+                        const dt = Math.min(0.05, Math.max(0.001, (now - crab.roamTime) / 1000));
+                        crab.roamTime = now;
+                        const delta = crab.roamTargetX - crab.dragX;
+                        const step = 46 * dt;
+                        if (Math.abs(delta) <= step) {
+                            crab.dragX = crab.roamTargetX;
+                            crab.stopRoam();
+                        } else {
+                            crab.dragX += Math.sign(delta) * step;
+                        }
+                    }
+                }
+
+                Timer {
                     id: reach
                     interval: 720
                     onTriggered: {
@@ -328,6 +411,7 @@ ShellRoot {
                     anchors.centerIn: parent
                     width: 72
                     height: 51
+                    scale: saved.crabScale
                     rotation: crab.moving || crab.flying ? crab.tilt : 0
                     Behavior on rotation { NumberAnimation { duration: 90 } }
                     transform: Scale {
@@ -378,6 +462,10 @@ ShellRoot {
 
                     onPressed: mouse => {
                         if (mouse.button === Qt.LeftButton) {
+                            if (crab.roaming) {
+                                crab.roaming = false;
+                                crab.walking = false;
+                            }
                             crab.dragged = crab.flying;
                             reach.stop();
                             crab.dizzy = false;
@@ -594,7 +682,7 @@ ShellRoot {
             Rectangle {
                 id: contextMenu
                 visible: false
-                width: 204
+                width: 224
                 height: menuContent.implicitHeight + 16
                 x: Math.max(12, Math.min(desk.width - width - 12, crab.x + crab.width / 2 - width / 2))
                 y: Math.max(12, Math.min(desk.height - height - 12,
@@ -680,6 +768,94 @@ ShellRoot {
                                 saved.muted = !saved.muted;
                                 if (saved.muted)
                                     banner.visible = false;
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        width: parent.width
+                        height: 30
+                        radius: 4
+                        color: menuRoam.containsMouse ? desk.popupBorder : "transparent"
+
+                        Text {
+                            anchors.left: parent.left
+                            anchors.leftMargin: 8
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "Прогулки"
+                            color: desk.popupText
+                            font.pixelSize: 12
+                        }
+                        Text {
+                            anchors.right: parent.right
+                            anchors.rightMargin: 8
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: saved.roam ? "Вкл" : "Выкл"
+                            color: saved.roam ? desk.popupAccent : desk.popupMuted
+                            font.pixelSize: 11
+                            font.weight: Font.DemiBold
+                        }
+                        MouseArea {
+                            id: menuRoam
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                saved.roam = !saved.roam;
+                                if (!saved.roam && crab.roaming)
+                                    crab.stopRoam();
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        width: parent.width
+                        height: 1
+                        color: desk.popupBorder
+                    }
+
+                    Text {
+                        x: 8
+                        text: "Размер"
+                        color: desk.popupMuted
+                        font.pixelSize: 11
+                    }
+
+                    Row {
+                        width: parent.width
+                        spacing: 4
+
+                        Repeater {
+                            model: [
+                                { value: 0.8, label: "Мелкий" },
+                                { value: 1.0, label: "Обычный" },
+                                { value: 1.25, label: "Крупный" }
+                            ]
+                            delegate: Rectangle {
+                                id: sizeBtn
+                                required property var modelData
+                                readonly property bool active: Math.abs(saved.crabScale - modelData.value) < 0.05
+                                width: Math.floor((menuContent.width - 8) / 3)
+                                height: 28
+                                radius: 4
+                                color: sizeArea.containsMouse ? desk.popupBorder : "transparent"
+                                border.color: active ? desk.popupAccent : desk.popupBorder
+                                border.width: 1
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: sizeBtn.modelData.label
+                                    color: sizeBtn.active ? desk.popupAccent : desk.popupText
+                                    font.pixelSize: 11
+                                    font.weight: sizeBtn.active ? Font.DemiBold : Font.Normal
+                                }
+                                MouseArea {
+                                    id: sizeArea
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: saved.crabScale = sizeBtn.modelData.value
+                                }
                             }
                         }
                     }
