@@ -11,13 +11,13 @@ Item {
         : activity === "work" || activity === "walk" ? 16 : 12
     readonly property int frameOffset: activity === "work" ? 17 : activity === "walk" ? 4 : 0
     readonly property int atlasFrameCount: activity === "work" ? 43 : frameCount + frameOffset
-    readonly property bool animated: ["work", "wave", "walk", "dizzy", "sleep"].includes(activity)
+    readonly property bool animated: ["work", "wave", "walk", "dizzy", "sleep", "dance", "love"].includes(activity)
     readonly property bool closedEyes: activity === "sleep" || activity === "dizzy"
     readonly property int cellWidth: activity === "work" ? 34 : activity === "wave" ? 30 : 24
     readonly property int cellHeight: activity === "work" ? 23 : activity === "wave" ? 22 : 17
     readonly property url atlas: activity === "work" ? "clawd-laptop.png"
         : activity === "wave" ? "clawd-wave.png"
-        : activity === "walk" ? "clawd-walk.png" : ""
+        : activity === "walk" || activity === "dance" ? "clawd-walk.png" : ""
     onActivityChanged: frame = 0
 
     Timer {
@@ -53,7 +53,7 @@ Item {
             source: sprite.atlas
             smooth: false
             mirror: sprite.activity === "wave" ? sprite.facingRight
-                : sprite.activity === "walk" && !sprite.facingRight
+                : (sprite.activity === "walk" || sprite.activity === "dance") && !sprite.facingRight
         }
     }
 
@@ -81,6 +81,30 @@ Item {
         style: Text.Outline
         styleColor: "#2a211e"
         font.family: "monospace"
+        font.pixelSize: 14
+        font.bold: true
+    }
+
+    Text {
+        x: 30
+        y: -8 - sprite.frame % 6 * 2
+        visible: sprite.activity === "love"
+        text: "♥"
+        color: "#ff7c94"
+        style: Text.Outline
+        styleColor: "#2a211e"
+        font.pixelSize: 14
+        font.bold: true
+    }
+
+    Text {
+        x: 49
+        y: -6 - sprite.frame % 4 * 2
+        visible: sprite.activity === "dance"
+        text: "♪"
+        color: "#ffd38c"
+        style: Text.Outline
+        styleColor: "#2a211e"
         font.pixelSize: 14
         font.bold: true
     }

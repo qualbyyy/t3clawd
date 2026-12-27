@@ -199,6 +199,8 @@ ShellRoot {
                 property bool sleeping: false
                 property bool dizzy: false
                 property bool wave: false
+                property bool dancing: false
+                property bool loving: false
                 property bool facingRight: true
                 property real dragX: 0
                 property real dragY: 0
@@ -211,7 +213,10 @@ ShellRoot {
                 property real tilt: 0
                 property real impact: 0
                 property real hopY: 0
+                property real shakeX: 0
+                property real spinAngle: 0
                 property int tapCount: 0
+                property int lastReaction: -1
                 property real lastTapTime: 0
                 property bool verticalImpact: false
                 property point pressPoint
@@ -220,16 +225,18 @@ ShellRoot {
                 property var recentMotion: []
                 readonly property int throwWindow: 110
                 readonly property string activity: desk.agentWorking ? "work" : dizzy ? "dizzy"
+                    : dancing ? "dance"
+                    : loving ? "love"
                     : flying || walking ? "walk"
                     : moving || (pointer.pressedButtons & Qt.LeftButton) ? "idle"
                     : wave ? "wave"
                     : sleeping ? "sleep" : "idle"
                 readonly property bool canSleep: !pointer.containsMouse && !pointer.pressed
-                    && !flying && !roaming && !desk.agentWorking && !banner.visible
+                    && !flying && !roaming && !dancing && !loving && !desk.agentWorking && !banner.visible
                     && !desk.waitingThreads.length && !inbox.visible
                 readonly property bool canRoam: saved.roam && !moving && !flying && !sleeping
-                    && !dizzy && !wave && !desk.agentWorking && !pointer.pressed && !pointer.containsMouse
-                    && !inbox.visible && !banner.visible
+                    && !dizzy && !wave && !dancing && !loving && !desk.agentWorking && !pointer.pressed
+                    && !pointer.containsMouse && !inbox.visible && !banner.visible
                     && !desk.waitingThreads.length
                 onCanSleepChanged: {
                     if (!canSleep)
@@ -266,6 +273,21 @@ ShellRoot {
                     desk.park(dragX, dragY);
                 }
 
+                function clearReactions(): void {
+                    hopAnim.stop();
+                    flipAnim.stop();
+                    danceAnim.stop();
+                    shakeAnim.stop();
+                    endDance.stop();
+                    endLove.stop();
+                    hopY = 0;
+                    shakeX = 0;
+                    spinAngle = 0;
+                    dancing = false;
+                    loving = false;
+                    impact = 0;
+                }
+
                 function react(): void {
                     const now = Date.now();
                     if (now - lastTapTime < 900)
@@ -275,15 +297,49 @@ ShellRoot {
                     lastTapTime = now;
                     sleeping = false;
                     facingRight = pointer.mouseX >= width / 2;
-                    hopAnim.restart();
-                    if (tapCount >= 3) {
-                        tapCount = 0;
+                    clearReactions();
+                    verticalImpact = true;
+                    wave = false;
+                    endWave.stop();
+
+                    if (tapCount >= 4) {
                         dizzy = true;
                         endDizzy.restart();
-                    } else {
+                        shakeAnim.restart();
+                        return;
+                    }
+
+                    const choices = [0, 1, 2, 3].filter(id => id !== lastReaction);
+                    const pick = choices[Math.floor(Math.random() * choices.length)];
+                    lastReaction = pick;
+
+                    if (pick === 0) {
                         wave = true;
                         endWave.restart();
+                        hopAnim.restart();
+                    } else if (pick === 1) {
+                        flipAnim.restart();
+                    } else if (pick === 2) {
+                        dancing = true;
+                        endDance.restart();
+                        danceAnim.restart();
+                    } else {
+                        loving = true;
+                        endLove.restart();
+                        hopAnim.restart();
                     }
+                }
+
+                Timer {
+                    id: endDance
+                    interval: 1200
+                    onTriggered: crab.dancing = false
+                }
+
+                Timer {
+                    id: endLove
+                    interval: 1300
+                    onTriggered: crab.loving = false
                 }
 
                 SequentialAnimation {
@@ -291,7 +347,7 @@ ShellRoot {
                     NumberAnimation {
                         target: crab
                         property: "hopY"
-                        to: -14
+                        to: -16
                         duration: 110
                         easing.type: Easing.OutQuad
                     }
@@ -302,6 +358,79 @@ ShellRoot {
                         duration: 145
                         easing.type: Easing.InQuad
                     }
+                    NumberAnimation {
+                        target: crab
+                        property: "impact"
+                        from: 0.55
+                        to: 0
+                        duration: 180
+                        easing.type: Easing.OutQuad
+                    }
+                }
+
+                ParallelAnimation {
+                    id: flipAnim
+                    SequentialAnimation {
+                        NumberAnimation {
+                            target: crab
+                            property: "hopY"
+                            to: -34
+                            duration: 210
+                            easing.type: Easing.OutQuad
+                        }
+                        NumberAnimation {
+                            target: crab
+                            property: "hopY"
+                            to: 0
+                            duration: 220
+                            easing.type: Easing.InQuad
+                        }
+                        NumberAnimation {
+                            target: crab
+                            property: "impact"
+                            from: 0.65
+                            to: 0
+                            duration: 180
+                            easing.type: Easing.OutQuad
+                        }
+                    }
+                    NumberAnimation {
+                        target: crab
+                        property: "spinAngle"
+                        from: 0
+                        to: crab.facingRight ? 360 : -360
+                        duration: 430
+                        easing.type: Easing.InOutQuad
+                    }
+                }
+
+                ParallelAnimation {
+                    id: danceAnim
+                    SequentialAnimation {
+                        NumberAnimation { target: crab; property: "hopY"; to: -8; duration: 120; easing.type: Easing.OutQuad }
+                        NumberAnimation { target: crab; property: "hopY"; to: 0; duration: 120; easing.type: Easing.InQuad }
+                        NumberAnimation { target: crab; property: "hopY"; to: -8; duration: 120; easing.type: Easing.OutQuad }
+                        NumberAnimation { target: crab; property: "hopY"; to: 0; duration: 120; easing.type: Easing.InQuad }
+                        NumberAnimation { target: crab; property: "hopY"; to: -10; duration: 130; easing.type: Easing.OutQuad }
+                        NumberAnimation { target: crab; property: "hopY"; to: 0; duration: 130; easing.type: Easing.InQuad }
+                    }
+                    SequentialAnimation {
+                        NumberAnimation { target: crab; property: "spinAngle"; to: -12; duration: 120 }
+                        NumberAnimation { target: crab; property: "spinAngle"; to: 12; duration: 180 }
+                        NumberAnimation { target: crab; property: "spinAngle"; to: -12; duration: 180 }
+                        NumberAnimation { target: crab; property: "spinAngle"; to: 12; duration: 180 }
+                        NumberAnimation { target: crab; property: "spinAngle"; to: 0; duration: 120 }
+                    }
+                }
+
+                SequentialAnimation {
+                    id: shakeAnim
+                    NumberAnimation { target: crab; property: "shakeX"; to: -6; duration: 55 }
+                    NumberAnimation { target: crab; property: "shakeX"; to: 6; duration: 80 }
+                    NumberAnimation { target: crab; property: "shakeX"; to: -5; duration: 80 }
+                    NumberAnimation { target: crab; property: "shakeX"; to: 5; duration: 80 }
+                    NumberAnimation { target: crab; property: "shakeX"; to: -3; duration: 70 }
+                    NumberAnimation { target: crab; property: "shakeX"; to: 0; duration: 70 }
                 }
 
                 function hit(magnitude: real, vertical: bool): void {
@@ -450,12 +579,13 @@ ShellRoot {
                 Item {
                     id: pose
                     anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.horizontalCenterOffset: crab.shakeX
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.verticalCenterOffset: crab.hopY
                     width: 72
                     height: 51
                     scale: saved.crabScale
-                    rotation: crab.moving || crab.flying ? crab.tilt : 0
+                    rotation: crab.moving || crab.flying ? crab.tilt : crab.spinAngle
                     Behavior on rotation { NumberAnimation { duration: 90 } }
                     transform: Scale {
                         origin.x: pose.width / 2
@@ -509,6 +639,7 @@ ShellRoot {
                                 crab.roaming = false;
                                 crab.walking = false;
                             }
+                            crab.clearReactions();
                             crab.dragged = crab.flying;
                             reach.stop();
                             crab.dizzy = false;
