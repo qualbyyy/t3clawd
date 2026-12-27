@@ -13,6 +13,7 @@ ShellRoot {
         property real position: 0.86
         property real horizontalPosition: -1
         property real verticalPosition: -1
+        property bool muted: false
     }
 
     PanelWindow {
@@ -27,8 +28,8 @@ ShellRoot {
 
         mask: Region {
             Region {
-                width: inbox.visible ? desk.width : 0
-                height: inbox.visible ? desk.height : 0
+                width: inbox.visible || contextMenu.visible ? desk.width : 0
+                height: inbox.visible || contextMenu.visible ? desk.height : 0
             }
             Region {
                 x: Math.round(crab.x + 5)
@@ -105,13 +106,15 @@ ShellRoot {
                         } else if (event.type === "notice") {
                             desk.noticeTitle = event.title || "T3 Code";
                             desk.noticeBody = event.body;
-                            banner.visible = !inbox.visible;
-                            if (event.urgent)
-                                hideBanner.stop();
-                            else
-                                hideBanner.restart();
-                            crab.wave = true;
-                            endWave.restart();
+                            if (!saved.muted) {
+                                banner.visible = !inbox.visible && !contextMenu.visible;
+                                if (event.urgent)
+                                    hideBanner.stop();
+                                else
+                                    hideBanner.restart();
+                                crab.wave = true;
+                                endWave.restart();
+                            }
                         }
                     }
                 }
@@ -157,11 +160,24 @@ ShellRoot {
                 saved.verticalPosition = (y - topLimit) / Math.max(1, bottomLimit - topLimit);
             }
 
+            function moveToEdge(edge: string): void {
+                const curH = saved.horizontalPosition >= 0 ? saved.horizontalPosition
+                    : (crab.x - leftLimit) / Math.max(1, rightLimit - leftLimit);
+                const curV = saved.verticalPosition >= 0 ? saved.verticalPosition
+                    : (crab.y - topLimit) / Math.max(1, bottomLimit - topLimit);
+                saved.edge = edge;
+                saved.horizontalPosition = edge === "left" ? 0 : edge === "right" ? 1 : Math.max(0, Math.min(1, curH));
+                saved.verticalPosition = edge === "top" ? 0 : edge === "bottom" ? 1 : Math.max(0, Math.min(1, curV));
+            }
+
             MouseArea {
                 anchors.fill: parent
-                visible: inbox.visible
+                visible: inbox.visible || contextMenu.visible
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
-                onClicked: inbox.visible = false
+                onClicked: {
+                    inbox.visible = false;
+                    contextMenu.visible = false;
+                }
             }
 
             Item {
@@ -199,6 +215,7 @@ ShellRoot {
                     : sleeping ? "sleep" : "idle"
                 readonly property bool canSleep: !pointer.containsMouse && !pointer.pressed
                     && !flying && !desk.agentWorking && !banner.visible
+                    && !desk.waitingThreads.length && !contextMenu.visible
                 onCanSleepChanged: {
                     if (!canSleep)
                         sleeping = false;
@@ -337,6 +354,29 @@ ShellRoot {
                     }
                 }
 
+                Rectangle {
+                    id: waitingBadge
+                    visible: desk.waitingThreads.length > 0 && !inbox.visible && !contextMenu.visible
+                    width: Math.max(20, waitingCount.implicitWidth + 10)
+                    height: 20
+                    radius: 10
+                    x: crab.width - width - 1
+                    y: 2
+                    color: desk.popupAccent
+                    border.color: desk.popupSurface
+                    border.width: 2
+
+                    Text {
+                        id: waitingCount
+                        anchors.centerIn: parent
+                        text: desk.waitingThreads.length > 9 ? "9+" : String(desk.waitingThreads.length)
+                        font.pixelSize: 11
+                        font.weight: Font.Bold
+                        color: (desk.popupAccent.r * 0.299 + desk.popupAccent.g * 0.587 + desk.popupAccent.b * 0.114) > 0.55
+                            ? "#1c1917" : "#f8f4ee"
+                    }
+                }
+
                 MouseArea {
                     id: pointer
                     anchors.fill: parent
@@ -417,8 +457,10 @@ ShellRoot {
                         if (mouse.button === Qt.RightButton) {
                             inbox.visible = false;
                             banner.visible = false;
+                            contextMenu.visible = !contextMenu.visible;
                         } else if (!crab.dragged) {
                             banner.visible = false;
+                            contextMenu.visible = false;
                             inbox.visible = !inbox.visible;
                         }
                     }
@@ -553,6 +595,155 @@ ShellRoot {
                             onClicked: {
                                 inbox.visible = false;
                                 focusT3.running = true;
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                id: contextMenu
+                visible: false
+                width: 204
+                height: menuContent.implicitHeight + 16
+                x: Math.max(12, Math.min(desk.width - width - 12, crab.x + crab.width / 2 - width / 2))
+                y: Math.max(12, Math.min(desk.height - height - 12,
+                    crab.y - height - 6 >= 12 ? crab.y - height - 6 : crab.y + crab.height + 6))
+                radius: 8
+                color: desk.popupSurface
+                border.color: desk.popupBorder
+
+                MouseArea {
+                    anchors.fill: parent
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                }
+
+                Column {
+                    id: menuContent
+                    anchors.centerIn: parent
+                    width: parent.width - 16
+                    spacing: 4
+
+                    Rectangle {
+                        width: parent.width
+                        height: 30
+                        radius: 4
+                        color: menuOpenT3.containsMouse ? desk.popupBorder : "transparent"
+
+                        Text {
+                            anchors.left: parent.left
+                            anchors.leftMargin: 8
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "Открыть T3 Code"
+                            color: desk.popupText
+                            font.pixelSize: 12
+                        }
+                        Text {
+                            anchors.right: parent.right
+                            anchors.rightMargin: 8
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "↗"
+                            color: desk.popupMuted
+                            font.pixelSize: 12
+                        }
+                        MouseArea {
+                            id: menuOpenT3
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                contextMenu.visible = false;
+                                focusT3.running = true;
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        width: parent.width
+                        height: 30
+                        radius: 4
+                        color: menuMute.containsMouse ? desk.popupBorder : "transparent"
+
+                        Text {
+                            anchors.left: parent.left
+                            anchors.leftMargin: 8
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "Тихий режим"
+                            color: desk.popupText
+                            font.pixelSize: 12
+                        }
+                        Text {
+                            anchors.right: parent.right
+                            anchors.rightMargin: 8
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: saved.muted ? "Вкл" : "Выкл"
+                            color: saved.muted ? desk.popupAccent : desk.popupMuted
+                            font.pixelSize: 11
+                            font.weight: Font.DemiBold
+                        }
+                        MouseArea {
+                            id: menuMute
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                saved.muted = !saved.muted;
+                                if (saved.muted)
+                                    banner.visible = false;
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        width: parent.width
+                        height: 1
+                        color: desk.popupBorder
+                    }
+
+                    Text {
+                        x: 8
+                        text: "Перекинуть на край"
+                        color: desk.popupMuted
+                        font.pixelSize: 11
+                    }
+
+                    Row {
+                        width: parent.width
+                        spacing: 4
+
+                        Repeater {
+                            model: [
+                                { edge: "left", label: "←" },
+                                { edge: "top", label: "↑" },
+                                { edge: "bottom", label: "↓" },
+                                { edge: "right", label: "→" }
+                            ]
+                            delegate: Rectangle {
+                                id: edgeBtn
+                                required property var modelData
+                                width: Math.floor((menuContent.width - 12) / 4)
+                                height: 28
+                                radius: 4
+                                color: edgeArea.containsMouse ? desk.popupBorder : "transparent"
+                                border.color: desk.popupBorder
+                                border.width: 1
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: edgeBtn.modelData.label
+                                    color: desk.popupText
+                                    font.pixelSize: 13
+                                }
+                                MouseArea {
+                                    id: edgeArea
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        desk.moveToEdge(edgeBtn.modelData.edge);
+                                        contextMenu.visible = false;
+                                    }
+                                }
                             }
                         }
                     }
