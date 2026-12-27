@@ -160,16 +160,6 @@ ShellRoot {
                 saved.verticalPosition = (y - topLimit) / Math.max(1, bottomLimit - topLimit);
             }
 
-            function moveToEdge(edge: string): void {
-                const curH = saved.horizontalPosition >= 0 ? saved.horizontalPosition
-                    : (crab.x - leftLimit) / Math.max(1, rightLimit - leftLimit);
-                const curV = saved.verticalPosition >= 0 ? saved.verticalPosition
-                    : (crab.y - topLimit) / Math.max(1, bottomLimit - topLimit);
-                saved.edge = edge;
-                saved.horizontalPosition = edge === "left" ? 0 : edge === "right" ? 1 : Math.max(0, Math.min(1, curH));
-                saved.verticalPosition = edge === "top" ? 0 : edge === "bottom" ? 1 : Math.max(0, Math.min(1, curV));
-            }
-
             MouseArea {
                 anchors.fill: parent
                 visible: inbox.visible || contextMenu.visible
@@ -690,60 +680,6 @@ ShellRoot {
                                 saved.muted = !saved.muted;
                                 if (saved.muted)
                                     banner.visible = false;
-                            }
-                        }
-                    }
-
-                    Rectangle {
-                        width: parent.width
-                        height: 1
-                        color: desk.popupBorder
-                    }
-
-                    Text {
-                        x: 8
-                        text: "Перекинуть на край"
-                        color: desk.popupMuted
-                        font.pixelSize: 11
-                    }
-
-                    Row {
-                        width: parent.width
-                        spacing: 4
-
-                        Repeater {
-                            model: [
-                                { edge: "left", label: "←" },
-                                { edge: "top", label: "↑" },
-                                { edge: "bottom", label: "↓" },
-                                { edge: "right", label: "→" }
-                            ]
-                            delegate: Rectangle {
-                                id: edgeBtn
-                                required property var modelData
-                                width: Math.floor((menuContent.width - 12) / 4)
-                                height: 28
-                                radius: 4
-                                color: edgeArea.containsMouse ? desk.popupBorder : "transparent"
-                                border.color: desk.popupBorder
-                                border.width: 1
-
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: edgeBtn.modelData.label
-                                    color: desk.popupText
-                                    font.pixelSize: 13
-                                }
-                                MouseArea {
-                                    id: edgeArea
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        desk.moveToEdge(edgeBtn.modelData.edge);
-                                        contextMenu.visible = false;
-                                    }
-                                }
                             }
                         }
                     }
