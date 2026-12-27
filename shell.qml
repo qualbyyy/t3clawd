@@ -658,7 +658,7 @@ ShellRoot {
                             anchors.left: parent.left
                             anchors.leftMargin: 8
                             anchors.verticalCenter: parent.verticalCenter
-                            text: "Тихий режим"
+                            text: "Уведомления"
                             color: desk.popupText
                             font.pixelSize: 12
                         }
@@ -666,8 +666,8 @@ ShellRoot {
                             anchors.right: parent.right
                             anchors.rightMargin: 8
                             anchors.verticalCenter: parent.verticalCenter
-                            text: saved.muted ? "Вкл" : "Выкл"
-                            color: saved.muted ? desk.popupAccent : desk.popupMuted
+                            text: saved.muted ? "Выкл" : "Вкл"
+                            color: saved.muted ? desk.popupMuted : desk.popupAccent
                             font.pixelSize: 11
                             font.weight: Font.DemiBold
                         }
