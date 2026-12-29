@@ -163,6 +163,7 @@ ShellRoot {
         property string selectedSongId: ""
         property int customBpm: 128
         property string difficulty: "easy"
+        property string songLength: "short"
     }
 
     PanelWindow {
@@ -354,7 +355,9 @@ ShellRoot {
                     diffEasy: "Easy",
                     diffNormal: "Normal",
                     diffHard: "Hard",
-                    noSongs: "No tracks yet"
+                    noSongs: "No tracks yet",
+                    songPart: "Part (45s)",
+                    songFull: "Full"
                 },
                 ru: {
                     waitingGroup: "Ждут внимания",
@@ -390,7 +393,9 @@ ShellRoot {
                     diffEasy: "Лёгкий",
                     diffNormal: "Обычный",
                     diffHard: "Сложный",
-                    noSongs: "Пока нет треков"
+                    noSongs: "Пока нет треков",
+                    songPart: "Часть (45с)",
+                    songFull: "Весь"
                 },
                 es: {
                     waitingGroup: "Requiere atención",
@@ -426,7 +431,9 @@ ShellRoot {
                     diffEasy: "Fácil",
                     diffNormal: "Normal",
                     diffHard: "Difícil",
-                    noSongs: "Sin pistas aún"
+                    noSongs: "Sin pistas aún",
+                    songPart: "Parte (45s)",
+                    songFull: "Todo"
                 },
                 de: {
                     waitingGroup: "Wartet auf dich",
@@ -462,7 +469,9 @@ ShellRoot {
                     diffEasy: "Leicht",
                     diffNormal: "Normal",
                     diffHard: "Schwer",
-                    noSongs: "Keine Songs"
+                    noSongs: "Keine Songs",
+                    songPart: "Teil (45s)",
+                    songFull: "Ganz"
                 },
                 ja: {
                     waitingGroup: "要確認",
@@ -498,7 +507,9 @@ ShellRoot {
                     diffEasy: "かんたん",
                     diffNormal: "ふつう",
                     diffHard: "むずかしい",
-                    noSongs: "曲がありません"
+                    noSongs: "曲がありません",
+                    songPart: "一部 (45秒)",
+                    songFull: "フル"
                 }
             })
             readonly property var t: strings[saved.language] ?? strings.en
@@ -978,7 +989,10 @@ ShellRoot {
                     rhythmStartMs = Date.now();
                     rhythmElapsedMs = 0;
                     rhythmLastSpawnMs = -1000;
-                    gameTimeLeft = (activeSong && activeSong.duration > 0) ? Math.round(activeSong.duration) : 45;
+                    const dur = (activeSong && activeSong.duration > 0) ? Math.round(activeSong.duration) : 0;
+                    gameTimeLeft = saved.songLength === "full"
+                        ? (dur > 0 ? dur : 180)
+                        : (dur > 0 ? Math.min(45, dur) : 45);
                     if (activeSong && activeSong.path) {
                         songPlayer.audioPath = activeSong.path;
                         songPlayer.running = true;
@@ -2335,6 +2349,44 @@ ShellRoot {
                                         hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: saved.difficulty = diffBtn.modelData.value
+                                    }
+                                }
+                            }
+                        }
+
+                        Row {
+                            width: parent.width
+                            spacing: 4
+
+                            Repeater {
+                                model: [
+                                    { value: "short", label: desk.t.songPart },
+                                    { value: "full", label: desk.t.songFull }
+                                ]
+                                delegate: Rectangle {
+                                    id: lenBtn
+                                    required property var modelData
+                                    readonly property bool active: saved.songLength === modelData.value
+                                    width: Math.floor((content.width - 4) / 2)
+                                    height: 24
+                                    radius: 4
+                                    color: lenArea.containsMouse ? desk.popupBorder : "transparent"
+                                    border.color: active ? desk.popupAccent : desk.popupBorder
+                                    border.width: 1
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: lenBtn.modelData.label
+                                        color: lenBtn.active ? desk.popupAccent : desk.popupText
+                                        font.pixelSize: 11
+                                        font.weight: lenBtn.active ? Font.DemiBold : Font.Normal
+                                    }
+                                    MouseArea {
+                                        id: lenArea
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: saved.songLength = lenBtn.modelData.value
                                     }
                                 }
                             }

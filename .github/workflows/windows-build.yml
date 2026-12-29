@@ -1,0 +1,48 @@
+name: Windows Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r windows/requirements.txt pyinstaller
+
+      - name: Build t3clawd.exe
+        run: |
+          pyinstaller --onefile --windowed --name t3clawd `
+            --add-data "clawd-still.png;." `
+            --add-data "clawd-walk.png;." `
+            --add-data "clawd-wave.png;." `
+            --add-data "clawd-laptop.png;." `
+            windows/t3clawd_win.py
+
+      - name: Upload Windows executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: t3clawd-windows-exe
+          path: dist/t3clawd.exe
+
+      - name: Attach to release on tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/t3clawd.exe
