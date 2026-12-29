@@ -690,6 +690,7 @@ ShellRoot {
             property int laneFlash1: 0
             property int laneFlash2: 0
             property int laneFlash3: 0
+            property var laneLastHitMs: [0, 0, 0, 0]
             readonly property real maniaArenaW: 312
             readonly property real maniaArenaH: Math.min(540, desk.height - 96)
             readonly property real maniaHitY: maniaArenaH - 68
@@ -739,12 +740,19 @@ ShellRoot {
             function hitManiaLane(lane: int): void {
                 if (gameMode !== "mania")
                     return;
+                const wallNow = Date.now();
+                const lastMs = laneLastHitMs[lane] || 0;
+                if (wallNow - lastMs < 75)
+                    return;
+                const nextTimes = laneLastHitMs.slice();
+                nextTimes[lane] = wallNow;
+                laneLastHitMs = nextTimes;
                 if (lane === 0) laneFlash0 = 1;
                 else if (lane === 1) laneFlash1 = 1;
                 else if (lane === 2) laneFlash2 = 1;
                 else laneFlash3 = 1;
                 clearFlash.restart();
-                const nowMs = Date.now() - rhythmStartMs;
+                const nowMs = wallNow - rhythmStartMs;
                 let bestIdx = -1;
                 let bestDiff = 9999;
                 for (let i = 0; i < rhythmNotes.length; i++) {
@@ -770,6 +778,12 @@ ShellRoot {
                         gameNewBest = true;
                     }
                     triggerJudge(pts === 300 ? "300" : "100");
+                } else {
+                    // Empty-lane press penalizes key spamming
+                    rhythmMisses += 1;
+                    rhythmCombo = 0;
+                    gameScore = Math.max(0, gameScore - 50);
+                    triggerJudge("MISS");
                 }
             }
 
