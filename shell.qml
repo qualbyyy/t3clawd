@@ -106,7 +106,7 @@ ShellRoot {
                     name: r.name,
                     width: r.width,
                     height: r.height,
-                    localX: 16,
+                    localX: 28,
                     localY: Math.max(0, Math.min(r.height - ch - 12, gy - r.y - ch / 2))
                 };
             }
@@ -115,7 +115,7 @@ ShellRoot {
                     name: r.name,
                     width: r.width,
                     height: r.height,
-                    localX: Math.max(12, r.width - cw - 16),
+                    localX: Math.max(12, r.width - cw - 28),
                     localY: Math.max(0, Math.min(r.height - ch - 12, gy - r.y - ch / 2))
                 };
             }
@@ -125,7 +125,7 @@ ShellRoot {
                     width: r.width,
                     height: r.height,
                     localX: Math.max(12, Math.min(r.width - cw - 12, gx - r.x - cw / 2)),
-                    localY: 16
+                    localY: 28
                 };
             }
             if (side === "top" && Math.abs((r.y + r.height) - cur.y) <= tol && overlapsX) {
@@ -134,7 +134,7 @@ ShellRoot {
                     width: r.width,
                     height: r.height,
                     localX: Math.max(12, Math.min(r.width - cw - 12, gx - r.x - cw / 2)),
-                    localY: Math.max(0, r.height - ch - 16)
+                    localY: Math.max(0, r.height - ch - 28)
                 };
             }
         }
@@ -158,6 +158,10 @@ ShellRoot {
         property int bestJuggle: 0
         property int bestDino: 0
         property int bestFlap: 0
+        property int bestOsu: 0
+        property int bestMania: 0
+        property string selectedSongId: "pulse-120"
+        property int customBpm: 128
     }
 
     PanelWindow {
@@ -183,6 +187,7 @@ ShellRoot {
                     crab.speedY = pending.vy;
                     crab.facingRight = pending.vx >= 0;
                     crab.flightTime = Date.now();
+                    crab.transferGuardUntil = Date.now() + 110;
                     crab.flying = true;
                     crab.walking = true;
                 } else {
@@ -212,12 +217,14 @@ ShellRoot {
         exclusionMode: ExclusionMode.Ignore
         WlrLayershell.namespace: "desktop-crab"
         WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+        WlrLayershell.keyboardFocus: desk.gameMode !== "" ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
         mask: Region {
             Region {
-                width: (inbox.visible || desk.gameMode === "dino" || desk.gameMode === "flap") ? desk.width : 0
-                height: (inbox.visible || desk.gameMode === "dino" || desk.gameMode === "flap") ? desk.height : 0
+                width: (inbox.visible || desk.gameMode === "dino" || desk.gameMode === "flap"
+                    || desk.gameMode === "osu" || desk.gameMode === "mania") ? desk.width : 0
+                height: (inbox.visible || desk.gameMode === "dino" || desk.gameMode === "flap"
+                    || desk.gameMode === "osu" || desk.gameMode === "mania") ? desk.height : 0
             }
             Region {
                 x: Math.round(crab.x + 5)
@@ -245,6 +252,38 @@ ShellRoot {
         Item {
             id: desk
             anchors.fill: parent
+            focus: desk.gameMode !== ""
+            Keys.onPressed: event => {
+                if (desk.gameMode === "")
+                    return;
+                if (event.key === Qt.Key_Escape) {
+                    desk.stopGame();
+                    event.accepted = true;
+                    return;
+                }
+                if (desk.gameMode === "dino" || desk.gameMode === "flap") {
+                    if (event.key === Qt.Key_Space || event.key === Qt.Key_Up || event.key === Qt.Key_W) {
+                        desk.gameAction();
+                        event.accepted = true;
+                    }
+                } else if (desk.gameMode === "mania") {
+                    if (event.isAutoRepeat)
+                        return;
+                    if (event.key === Qt.Key_D || event.key === Qt.Key_Left) {
+                        desk.hitManiaLane(0);
+                        event.accepted = true;
+                    } else if (event.key === Qt.Key_F || event.key === Qt.Key_Down) {
+                        desk.hitManiaLane(1);
+                        event.accepted = true;
+                    } else if (event.key === Qt.Key_J || event.key === Qt.Key_Up) {
+                        desk.hitManiaLane(2);
+                        event.accepted = true;
+                    } else if (event.key === Qt.Key_K || event.key === Qt.Key_Right) {
+                        desk.hitManiaLane(3);
+                        event.accepted = true;
+                    }
+                }
+            }
             readonly property real leftLimit: 12
             readonly property real topLimit: 0
             readonly property real rightLimit: Math.max(leftLimit, width - crab.width - 12)
@@ -288,10 +327,13 @@ ShellRoot {
                     juggleGame: "Juggle",
                     dinoGame: "Dino",
                     flapGame: "Flap",
+                    osuGame: "osu!",
+                    maniaGame: "Mania",
                     play: "Play",
                     best: "Best",
                     newBest: "New best!",
-                    done: "Done"
+                    done: "Done",
+                    songsFolder: "Add songs"
                 },
                 ru: {
                     waitingGroup: "Ждут внимания",
@@ -316,10 +358,13 @@ ShellRoot {
                     juggleGame: "Жонглир.",
                     dinoGame: "Дино",
                     flapGame: "Полёт",
+                    osuGame: "osu!",
+                    maniaGame: "Мания",
                     play: "Поиграть",
                     best: "Рекорд",
                     newBest: "Новый рекорд!",
-                    done: "Конец"
+                    done: "Конец",
+                    songsFolder: "Свои треки"
                 },
                 es: {
                     waitingGroup: "Requiere atención",
@@ -344,10 +389,13 @@ ShellRoot {
                     juggleGame: "Malabares",
                     dinoGame: "Dino",
                     flapGame: "Vuelo",
+                    osuGame: "osu!",
+                    maniaGame: "Mania",
                     play: "Jugar",
                     best: "Récord",
                     newBest: "¡Nuevo récord!",
-                    done: "Fin"
+                    done: "Fin",
+                    songsFolder: "Tus temas"
                 },
                 de: {
                     waitingGroup: "Wartet auf dich",
@@ -372,10 +420,13 @@ ShellRoot {
                     juggleGame: "Jonglieren",
                     dinoGame: "Dino",
                     flapGame: "Fliegen",
+                    osuGame: "osu!",
+                    maniaGame: "Mania",
                     play: "Spielen",
                     best: "Rekord",
                     newBest: "Neuer Rekord!",
-                    done: "Ende"
+                    done: "Ende",
+                    songsFolder: "Eigene Songs"
                 },
                 ja: {
                     waitingGroup: "要確認",
@@ -400,10 +451,13 @@ ShellRoot {
                     juggleGame: "ジャグル",
                     dinoGame: "ディノ",
                     flapGame: "フラップ",
+                    osuGame: "osu!",
+                    maniaGame: "マニア",
                     play: "あそぶ",
                     best: "ベスト",
                     newBest: "新記録!",
-                    done: "終了"
+                    done: "終了",
+                    songsFolder: "曲を追加"
                 }
             })
             readonly property var t: strings[saved.language] ?? strings.en
@@ -518,7 +572,179 @@ ShellRoot {
                 onTriggered: banner.visible = false
             }
 
-            property string gameMode: "" // "", "stars", "juggle", "dino", "flap", "result"
+            property var songList: []
+            readonly property var activeSong: {
+                for (let i = 0; i < songList.length; i++) {
+                    if (songList[i].id === saved.selectedSongId)
+                        return songList[i];
+                }
+                return songList.length > 0 ? songList[0] : null;
+            }
+            readonly property int activeBpm: activeSong ? (activeSong.builtin ? activeSong.bpm : saved.customBpm) : 120
+            readonly property real dinoGroundY: Math.round(desk.height * 0.56)
+            readonly property real dinoFloorY: Math.max(desk.topLimit, dinoGroundY - crab.height)
+
+            Process {
+                id: songLoader
+                command: ["python3", Quickshell.shellPath("rhythm_songs.py"), "list"]
+                running: true
+                stdout: SplitParser {
+                    onRead: line => {
+                        if (!line.trim())
+                            return;
+                        try {
+                            const parsed = JSON.parse(line);
+                            if (Array.isArray(parsed))
+                                desk.songList = parsed;
+                        } catch (_err) {}
+                    }
+                }
+            }
+
+            Process {
+                id: openSongsFolder
+                command: ["python3", Quickshell.shellPath("rhythm_songs.py"), "open-folder"]
+            }
+
+            Process {
+                id: songPlayer
+                property string audioPath: ""
+                command: ["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet", audioPath]
+            }
+
+            function cycleSong(delta: int): void {
+                if (!songList.length)
+                    return;
+                let idx = 0;
+                for (let i = 0; i < songList.length; i++) {
+                    if (songList[i].id === saved.selectedSongId) {
+                        idx = i;
+                        break;
+                    }
+                }
+                idx = (idx + delta + songList.length) % songList.length;
+                saved.selectedSongId = songList[idx].id;
+            }
+
+            function refreshSongs(): void {
+                if (!songLoader.running)
+                    songLoader.running = true;
+            }
+
+            function stopAudio(): void {
+                if (songPlayer.running)
+                    songPlayer.running = false;
+            }
+
+            property var rhythmNotes: [] // [{ id, lane, timeMs, x, y, hit }]
+            property int rhythmNextId: 1
+            property int rhythmCombo: 0
+            property real rhythmStartMs: 0
+            property real rhythmElapsedMs: 0
+            property real rhythmLastSpawnMs: 0
+            property string rhythmJudge: ""
+            property int rhythmHits: 0
+            property int rhythmMisses: 0
+            property int laneFlash0: 0
+            property int laneFlash1: 0
+            property int laneFlash2: 0
+            property int laneFlash3: 0
+            readonly property real maniaArenaW: 312
+            readonly property real maniaArenaH: Math.min(540, desk.height - 96)
+            readonly property real maniaHitY: maniaArenaH - 68
+            readonly property real maniaScrollMs: 1150
+
+            function laneFlash(lane: int): bool {
+                if (lane === 0) return laneFlash0 > 0;
+                if (lane === 1) return laneFlash1 > 0;
+                if (lane === 2) return laneFlash2 > 0;
+                return laneFlash3 > 0;
+            }
+
+            function triggerJudge(label: string): void {
+                rhythmJudge = label;
+                clearJudge.restart();
+            }
+
+            Timer {
+                id: clearJudge
+                interval: 520
+                onTriggered: desk.rhythmJudge = ""
+            }
+
+            Timer {
+                id: clearFlash
+                interval: 110
+                onTriggered: {
+                    desk.laneFlash0 = 0;
+                    desk.laneFlash1 = 0;
+                    desk.laneFlash2 = 0;
+                    desk.laneFlash3 = 0;
+                }
+            }
+
+            function hitManiaLane(lane: int): void {
+                if (gameMode !== "mania")
+                    return;
+                if (lane === 0) laneFlash0 = 1;
+                else if (lane === 1) laneFlash1 = 1;
+                else if (lane === 2) laneFlash2 = 1;
+                else laneFlash3 = 1;
+                clearFlash.restart();
+                const nowMs = Date.now() - rhythmStartMs;
+                let bestIdx = -1;
+                let bestDiff = 9999;
+                for (let i = 0; i < rhythmNotes.length; i++) {
+                    const n = rhythmNotes[i];
+                    if (n.lane !== lane || n.hit)
+                        continue;
+                    const diff = Math.abs(n.timeMs - nowMs);
+                    if (diff < bestDiff) {
+                        bestDiff = diff;
+                        bestIdx = i;
+                    }
+                }
+                if (bestIdx >= 0 && bestDiff <= 185) {
+                    const next = rhythmNotes.slice();
+                    next.splice(bestIdx, 1);
+                    rhythmNotes = next;
+                    rhythmHits += 1;
+                    rhythmCombo += 1;
+                    const pts = bestDiff <= 85 ? 300 : 100;
+                    gameScore += pts;
+                    if (gameScore > saved.bestMania) {
+                        saved.bestMania = gameScore;
+                        gameNewBest = true;
+                    }
+                    triggerJudge(bestDiff <= 85 ? "300" : "100");
+                }
+            }
+
+            function hitOsuCircle(noteId: int, targetMs: real): void {
+                if (gameMode !== "osu")
+                    return;
+                const nowMs = Date.now() - rhythmStartMs;
+                const diff = Math.abs(targetMs - nowMs);
+                const next = rhythmNotes.filter(n => n.id !== noteId);
+                rhythmNotes = next;
+                if (diff <= 340) {
+                    rhythmHits += 1;
+                    rhythmCombo += 1;
+                    const pts = diff <= 165 ? 300 : 100;
+                    gameScore += pts;
+                    if (gameScore > saved.bestOsu) {
+                        saved.bestOsu = gameScore;
+                        gameNewBest = true;
+                    }
+                    triggerJudge(diff <= 165 ? "300" : "100");
+                } else {
+                    rhythmMisses += 1;
+                    rhythmCombo = 0;
+                    triggerJudge("MISS");
+                }
+            }
+
+            property string gameMode: "" // "", "stars", "juggle", "dino", "flap", "osu", "mania", "result"
             property string lastGame: ""
             property int gameScore: 0
             property int gameTimeLeft: 20
@@ -552,6 +778,8 @@ ShellRoot {
                 if (mode === "juggle") return saved.bestJuggle;
                 if (mode === "dino") return saved.bestDino;
                 if (mode === "flap") return saved.bestFlap;
+                if (mode === "osu") return saved.bestOsu;
+                if (mode === "mania") return saved.bestMania;
                 return 0;
             }
 
@@ -623,8 +851,8 @@ ShellRoot {
                     crab.walking = true;
                     gameClock.stop();
                 } else if (mode === "dino") {
-                    dinoX = Math.max(60, Math.round(desk.width * 0.16));
-                    dinoY = desk.bottomLimit;
+                    dinoX = Math.max(80, Math.round(desk.width * 0.2));
+                    dinoY = desk.dinoFloorY;
                     dinoVelY = 0;
                     dinoSpeed = 390;
                     crab.facingRight = true;
@@ -644,6 +872,22 @@ ShellRoot {
                     crab.walking = true;
                     spawnPipe();
                     gameClock.stop();
+                } else if (mode === "osu" || mode === "mania") {
+                    stopAudio();
+                    rhythmNotes = [];
+                    rhythmCombo = 0;
+                    rhythmHits = 0;
+                    rhythmMisses = 0;
+                    rhythmJudge = "";
+                    rhythmStartMs = Date.now();
+                    rhythmElapsedMs = 0;
+                    rhythmLastSpawnMs = -1000;
+                    gameTimeLeft = (activeSong && activeSong.duration > 0) ? Math.round(activeSong.duration) : 45;
+                    if (activeSong && activeSong.path) {
+                        songPlayer.audioPath = activeSong.path;
+                        songPlayer.running = true;
+                    }
+                    gameClock.restart();
                 }
             }
 
@@ -651,6 +895,7 @@ ShellRoot {
                 if (gameMode === "" || gameMode === "result")
                     return;
                 gameClock.stop();
+                stopAudio();
                 const finishedMode = gameMode;
                 if (finishedMode === "stars") {
                     gameNewBest = gameNewBest || (gameScore > saved.bestStars && gameScore > 0);
@@ -673,6 +918,16 @@ ShellRoot {
                     if (gameScore > saved.bestFlap)
                         saved.bestFlap = gameScore;
                     crab.walking = false;
+                } else if (finishedMode === "osu") {
+                    gameNewBest = gameNewBest || (gameScore > saved.bestOsu && gameScore > 0);
+                    if (gameScore > saved.bestOsu)
+                        saved.bestOsu = gameScore;
+                    rhythmNotes = [];
+                } else if (finishedMode === "mania") {
+                    gameNewBest = gameNewBest || (gameScore > saved.bestMania && gameScore > 0);
+                    if (gameScore > saved.bestMania)
+                        saved.bestMania = gameScore;
+                    rhythmNotes = [];
                 }
                 gameMode = "result";
                 gameResultTimer.restart();
@@ -681,6 +936,9 @@ ShellRoot {
             function stopGame(): void {
                 gameClock.stop();
                 gameResultTimer.stop();
+                stopAudio();
+                rhythmNotes = [];
+                rhythmJudge = "";
                 if (gameMode === "juggle") {
                     crab.flying = false;
                     crab.walking = false;
@@ -693,7 +951,7 @@ ShellRoot {
 
             function gameAction(): void {
                 if (gameMode === "dino") {
-                    if (dinoY >= desk.bottomLimit - 2)
+                    if (dinoY >= desk.dinoFloorY - 2)
                         dinoVelY = -690;
                 } else if (gameMode === "flap") {
                     flapVelY = -360;
@@ -704,6 +962,7 @@ ShellRoot {
                 id: arcadeTick
                 interval: 16
                 running: desk.gameMode === "dino" || desk.gameMode === "flap"
+                    || desk.gameMode === "osu" || desk.gameMode === "mania"
                 repeat: true
                 onTriggered: {
                     const now = Date.now();
@@ -712,8 +971,8 @@ ShellRoot {
                     if (desk.gameMode === "dino") {
                         desk.dinoVelY += 1850 * dt;
                         desk.dinoY += desk.dinoVelY * dt;
-                        if (desk.dinoY >= desk.bottomLimit) {
-                            desk.dinoY = desk.bottomLimit;
+                        if (desk.dinoY >= desk.dinoFloorY) {
+                            desk.dinoY = desk.dinoFloorY;
                             desk.dinoVelY = 0;
                         }
                         desk.dinoObsX -= desk.dinoSpeed * dt;
@@ -733,12 +992,45 @@ ShellRoot {
                         const cBottom = desk.dinoY + crab.height - 6;
                         const oLeft = desk.dinoObsX + 3;
                         const oRight = desk.dinoObsX + desk.dinoObsW - 3;
-                        const oTop = desk.height - 12 - desk.dinoObsH + 4;
+                        const oTop = desk.dinoGroundY - desk.dinoObsH + 4;
                         if (cRight > oLeft && cLeft < oRight && cBottom > oTop) {
                             crab.dizzy = true;
                             endDizzy.restart();
                             desk.finishGame();
                         }
+                    } else if (desk.gameMode === "osu" || desk.gameMode === "mania") {
+                        const elapsed = now - desk.rhythmStartMs;
+                        desk.rhythmElapsedMs = elapsed;
+                        const beatMs = 60000 / Math.max(60, Math.min(240, desk.activeBpm));
+                        const intervalMs = desk.gameMode === "mania" ? beatMs / 2 : beatMs;
+                        let next = desk.rhythmNotes.slice();
+                        if (elapsed - desk.rhythmLastSpawnMs >= intervalMs) {
+                            desk.rhythmLastSpawnMs = elapsed;
+                            const id = desk.rhythmNextId++;
+                            if (desk.gameMode === "mania") {
+                                const lane = Math.floor(Math.random() * 4);
+                                next.push({ id: id, lane: lane, timeMs: elapsed + desk.maniaScrollMs, x: 0, y: 0, hit: false });
+                            } else {
+                                const padX = 110;
+                                const padY = 120;
+                                const cx = padX + Math.random() * Math.max(120, desk.width - padX * 2);
+                                const cy = padY + Math.random() * Math.max(120, desk.height - padY * 2);
+                                next.push({ id: id, lane: 0, timeMs: elapsed + 900, x: Math.round(cx), y: Math.round(cy), hit: false });
+                            }
+                        }
+                        const missWindow = desk.gameMode === "mania" ? 190 : 340;
+                        const kept = [];
+                        for (let i = 0; i < next.length; i++) {
+                            const n = next[i];
+                            if (elapsed - n.timeMs > missWindow) {
+                                desk.rhythmMisses += 1;
+                                desk.rhythmCombo = 0;
+                                desk.triggerJudge("MISS");
+                            } else {
+                                kept.push(n);
+                            }
+                        }
+                        desk.rhythmNotes = kept;
                     } else if (desk.gameMode === "flap") {
                         desk.flapVelY += 1080 * dt;
                         desk.flapY += desk.flapVelY * dt;
@@ -805,7 +1097,7 @@ ShellRoot {
                 interval: 1000
                 repeat: true
                 onTriggered: {
-                    if (desk.gameMode !== "stars")
+                    if (desk.gameMode !== "stars" && desk.gameMode !== "osu" && desk.gameMode !== "mania")
                         return;
                     desk.gameTimeLeft -= 1;
                     if (desk.gameTimeLeft <= 0)
@@ -872,6 +1164,7 @@ ShellRoot {
                 property real speedY: 0
                 property real motionTime: 0
                 property real flightTime: 0
+                property real transferGuardUntil: 0
                 property real tilt: 0
                 property real impact: 0
                 property real hopY: 0
@@ -1234,7 +1527,8 @@ ShellRoot {
                             crab.speedY += 980 * dt;
                             crab.dragX += crab.speedX * dt;
                             crab.dragY += crab.speedY * dt;
-                            if (crab.dragX <= desk.leftLimit && crab.speedX < 0) {
+                            const canEdge = now >= crab.transferGuardUntil;
+                            if (canEdge && crab.dragX <= desk.leftLimit && crab.speedX < 0) {
                                 const leftNb = root.findNeighbor(panel.screen ? panel.screen.name : "", "left",
                                     crab.dragX + crab.width / 2, crab.dragY + crab.height / 2, crab.width, crab.height);
                                 if (leftNb) {
@@ -1251,7 +1545,7 @@ ShellRoot {
                                 crab.dragX = desk.leftLimit;
                                 crab.hit(Math.abs(crab.speedX), false);
                                 crab.speedX *= -0.88;
-                            } else if (crab.dragX >= desk.rightLimit && crab.speedX > 0) {
+                            } else if (canEdge && crab.dragX >= desk.rightLimit && crab.speedX > 0) {
                                 const rightNb = root.findNeighbor(panel.screen ? panel.screen.name : "", "right",
                                     crab.dragX + crab.width / 2, crab.dragY + crab.height / 2, crab.width, crab.height);
                                 if (rightNb) {
@@ -1289,8 +1583,9 @@ ShellRoot {
                         crab.speedY *= damping;
                         crab.dragX += crab.speedX * dt;
                         crab.dragY += crab.speedY * dt;
+                        const canEdge = now >= crab.transferGuardUntil;
 
-                        if (crab.dragX <= desk.leftLimit && crab.speedX < 0) {
+                        if (canEdge && crab.dragX <= desk.leftLimit && crab.speedX < 0) {
                             const leftNb = root.findNeighbor(panel.screen ? panel.screen.name : "", "left",
                                 crab.dragX + crab.width / 2, crab.dragY + crab.height / 2, crab.width, crab.height);
                             if (leftNb) {
@@ -1311,7 +1606,7 @@ ShellRoot {
                                 crab.combo += 1;
                                 desk.showCombo(crab.combo);
                             }
-                        } else if (crab.dragX >= desk.rightLimit && crab.speedX > 0) {
+                        } else if (canEdge && crab.dragX >= desk.rightLimit && crab.speedX > 0) {
                             const rightNb = root.findNeighbor(panel.screen ? panel.screen.name : "", "right",
                                 crab.dragX + crab.width / 2, crab.dragY + crab.height / 2, crab.width, crab.height);
                             if (rightNb) {
@@ -1731,13 +2026,14 @@ ShellRoot {
                                 }
                             }
 
-                            Text {
+                            VectorIcon {
                                 anchors.right: parent.right
                                 anchors.rightMargin: 4
                                 anchors.verticalCenter: parent.verticalCenter
-                                text: "↗"
-                                color: desk.popupMuted
-                                font.pixelSize: 12
+                                width: 14
+                                height: 14
+                                name: "external"
+                                color: openRow.containsMouse ? desk.popupText : desk.popupMuted
                             }
 
                             MouseArea {
@@ -1776,13 +2072,14 @@ ShellRoot {
                             color: openT3.containsMouse ? desk.popupText : desk.popupAccent
                             font.pixelSize: 12
                         }
-                        Text {
+                        VectorIcon {
                             anchors.right: parent.right
                             anchors.rightMargin: 6
                             anchors.verticalCenter: parent.verticalCenter
-                            text: "↗"
+                            width: 14
+                            height: 14
+                            name: "external"
                             color: openT3.containsMouse ? desk.popupText : desk.popupAccent
-                            font.pixelSize: 12
                         }
                         MouseArea {
                             id: openT3
@@ -1812,20 +2109,25 @@ ShellRoot {
                             color: desk.popupText
                             font.pixelSize: 12
                         }
-                        Text {
+                        VectorIcon {
                             anchors.right: parent.right
                             anchors.rightMargin: 6
                             anchors.verticalCenter: parent.verticalCenter
-                            text: inbox.gamesOpen ? "▾" : "▸"
-                            color: desk.popupMuted
-                            font.pixelSize: 12
+                            width: 14
+                            height: 14
+                            name: inbox.gamesOpen ? "chevronDown" : "chevronRight"
+                            color: desk.popupText
                         }
                         MouseArea {
                             id: gamesToggle
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: inbox.gamesOpen = !inbox.gamesOpen
+                            onClicked: {
+                                inbox.gamesOpen = !inbox.gamesOpen;
+                                if (inbox.gamesOpen)
+                                    desk.refreshSongs();
+                            }
                         }
                     }
 
@@ -1836,10 +2138,12 @@ ShellRoot {
 
                         Repeater {
                             model: [
-                                { mode: "stars", label: "★ " + desk.t.starsGame },
-                                { mode: "juggle", label: "↑ " + desk.t.juggleGame },
-                                { mode: "dino", label: "▴ " + desk.t.dinoGame },
-                                { mode: "flap", label: "≈ " + desk.t.flapGame }
+                                { mode: "stars", icon: "star", label: desk.t.starsGame },
+                                { mode: "juggle", icon: "up", label: desk.t.juggleGame },
+                                { mode: "dino", icon: "dino", label: desk.t.dinoGame },
+                                { mode: "flap", icon: "flap", label: desk.t.flapGame },
+                                { mode: "osu", icon: "osu", label: desk.t.osuGame },
+                                { mode: "mania", icon: "mania", label: desk.t.maniaGame }
                             ]
                             delegate: Rectangle {
                                 id: gameBtn
@@ -1851,12 +2155,24 @@ ShellRoot {
                                 border.color: desk.popupBorder
                                 border.width: 1
 
-                                Text {
+                                Row {
                                     anchors.centerIn: parent
-                                    text: gameBtn.modelData.label
-                                    color: gameBtnArea.containsMouse ? desk.popupAccent : desk.popupText
-                                    font.pixelSize: 11
-                                    font.weight: Font.Medium
+                                    spacing: 6
+                                    VectorIcon {
+                                        width: 13
+                                        height: 13
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        name: gameBtn.modelData.icon
+                                        color: gameBtnArea.containsMouse ? desk.popupAccent : desk.popupText
+                                        strokeWidth: 1.8
+                                    }
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: gameBtn.modelData.label
+                                        color: gameBtnArea.containsMouse ? desk.popupAccent : desk.popupText
+                                        font.pixelSize: 11
+                                        font.weight: Font.Medium
+                                    }
                                 }
                                 MouseArea {
                                     id: gameBtnArea
@@ -1864,6 +2180,170 @@ ShellRoot {
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: desk.startGame(gameBtn.modelData.mode)
+                                }
+                            }
+                        }
+                    }
+
+                    Column {
+                        width: parent.width
+                        visible: inbox.gamesOpen
+                        spacing: 4
+
+                        Row {
+                            width: parent.width
+                            spacing: 4
+
+                            Rectangle {
+                                width: 26
+                                height: 26
+                                radius: 4
+                                color: prevSongArea.containsMouse ? desk.popupBorder : "transparent"
+                                border.color: desk.popupBorder
+                                border.width: 1
+                                VectorIcon {
+                                    anchors.centerIn: parent
+                                    width: 13
+                                    height: 13
+                                    name: "chevronLeft"
+                                    color: desk.popupText
+                                }
+                                MouseArea {
+                                    id: prevSongArea
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: desk.cycleSong(-1)
+                                }
+                            }
+
+                            Rectangle {
+                                width: content.width - 60
+                                height: 26
+                                radius: 4
+                                color: "transparent"
+                                border.color: desk.popupBorder
+                                border.width: 1
+                                Text {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 6
+                                    anchors.rightMargin: 6
+                                    verticalAlignment: Text.AlignVCenter
+                                    horizontalAlignment: Text.AlignHCenter
+                                    elide: Text.ElideRight
+                                    text: desk.activeSong ? (desk.activeSong.title + " · " + desk.activeBpm) : "Pulse 120"
+                                    color: desk.popupText
+                                    font.pixelSize: 11
+                                }
+                            }
+
+                            Rectangle {
+                                width: 26
+                                height: 26
+                                radius: 4
+                                color: nextSongArea.containsMouse ? desk.popupBorder : "transparent"
+                                border.color: desk.popupBorder
+                                border.width: 1
+                                VectorIcon {
+                                    anchors.centerIn: parent
+                                    width: 13
+                                    height: 13
+                                    name: "chevronRight"
+                                    color: desk.popupText
+                                }
+                                MouseArea {
+                                    id: nextSongArea
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: desk.cycleSong(1)
+                                }
+                            }
+                        }
+
+                        Row {
+                            width: parent.width
+                            spacing: 4
+
+                            Rectangle {
+                                visible: desk.activeSong && !desk.activeSong.builtin
+                                width: 26
+                                height: 24
+                                radius: 4
+                                color: bpmMinusArea.containsMouse ? desk.popupBorder : "transparent"
+                                border.color: desk.popupBorder
+                                border.width: 1
+                                VectorIcon {
+                                    anchors.centerIn: parent
+                                    width: 12
+                                    height: 12
+                                    name: "minus"
+                                    color: desk.popupText
+                                }
+                                MouseArea {
+                                    id: bpmMinusArea
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: saved.customBpm = Math.max(60, saved.customBpm - 2)
+                                }
+                            }
+
+                            Rectangle {
+                                visible: desk.activeSong && !desk.activeSong.builtin
+                                width: 26
+                                height: 24
+                                radius: 4
+                                color: bpmPlusArea.containsMouse ? desk.popupBorder : "transparent"
+                                border.color: desk.popupBorder
+                                border.width: 1
+                                VectorIcon {
+                                    anchors.centerIn: parent
+                                    width: 12
+                                    height: 12
+                                    name: "plus"
+                                    color: desk.popupText
+                                }
+                                MouseArea {
+                                    id: bpmPlusArea
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: saved.customBpm = Math.min(220, saved.customBpm + 2)
+                                }
+                            }
+
+                            Rectangle {
+                                width: (desk.activeSong && !desk.activeSong.builtin) ? (content.width - 60) : content.width
+                                height: 24
+                                radius: 4
+                                color: folderArea.containsMouse ? desk.popupBorder : "transparent"
+                                border.color: desk.popupBorder
+                                border.width: 1
+                                Row {
+                                    anchors.centerIn: parent
+                                    spacing: 5
+                                    VectorIcon {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: 13
+                                        height: 13
+                                        name: "folder"
+                                        color: folderArea.containsMouse ? desk.popupAccent : desk.popupText
+                                        strokeWidth: 1.7
+                                    }
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: desk.t.songsFolder
+                                        color: folderArea.containsMouse ? desk.popupAccent : desk.popupText
+                                        font.pixelSize: 11
+                                    }
+                                }
+                                MouseArea {
+                                    id: folderArea
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: openSongsFolder.running = true
                                 }
                             }
                         }
@@ -1883,13 +2363,14 @@ ShellRoot {
                             color: desk.popupText
                             font.pixelSize: 12
                         }
-                        Text {
+                        VectorIcon {
                             anchors.right: parent.right
                             anchors.rightMargin: 6
                             anchors.verticalCenter: parent.verticalCenter
-                            text: inbox.settingsOpen ? "▾" : "▸"
-                            color: desk.popupMuted
-                            font.pixelSize: 12
+                            width: 14
+                            height: 14
+                            name: inbox.settingsOpen ? "chevronDown" : "chevronRight"
+                            color: desk.popupText
                         }
                         MouseArea {
                             id: settingsToggle
@@ -2166,16 +2647,208 @@ ShellRoot {
             }
 
             Rectangle {
+                id: dinoGround
+                visible: desk.gameMode === "dino"
+                width: desk.width
+                height: 2
+                x: 0
+                y: desk.dinoGroundY
+                color: desk.popupAccent
+                opacity: 0.7
+            }
+
+            Rectangle {
                 id: dinoCactus
                 visible: desk.gameMode === "dino"
                 width: desk.dinoObsW
                 height: desk.dinoObsH
                 x: Math.round(desk.dinoObsX)
-                y: desk.height - 12 - height
+                y: desk.dinoGroundY - height
                 radius: 4
                 color: desk.popupAccent
                 border.color: desk.popupSurface
                 border.width: 2
+            }
+
+            Rectangle {
+                id: osuOverlay
+                visible: desk.gameMode === "osu"
+                anchors.fill: parent
+                color: "#66100d0b"
+
+                Repeater {
+                    model: desk.rhythmNotes
+                    delegate: Item {
+                        id: osuNote
+                        required property var modelData
+                        readonly property real rem: Math.max(0, (modelData.timeMs - desk.rhythmElapsedMs) / 900)
+                        x: modelData.x - 42
+                        y: modelData.y - 42
+                        width: 84
+                        height: 84
+
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: 68 + osuNote.rem * 64
+                            height: width
+                            radius: width / 2
+                            color: "transparent"
+                            border.color: desk.popupAccent
+                            border.width: 3
+                            opacity: 0.85
+                        }
+
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: 64
+                            height: 64
+                            radius: 32
+                            color: desk.popupSurface
+                            border.color: "#ffffff"
+                            border.width: 3
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: String((osuNote.modelData.id % 4) + 1)
+                                color: desk.popupText
+                                font.pixelSize: 18
+                                font.weight: Font.Bold
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onPressed: desk.hitOsuCircle(osuNote.modelData.id, osuNote.modelData.timeMs)
+                            }
+                        }
+                    }
+                }
+
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: desk.rhythmJudge.length > 0
+                    text: desk.rhythmJudge
+                    color: desk.rhythmJudge === "MISS" ? "#ff7c94" : desk.popupAccent
+                    font.pixelSize: 28
+                    font.weight: Font.Bold
+                }
+            }
+
+            Rectangle {
+                id: maniaOverlay
+                visible: desk.gameMode === "mania"
+                anchors.fill: parent
+                color: "#770f0d0c"
+
+                Rectangle {
+                    id: maniaBoard
+                    width: desk.maniaArenaW
+                    height: desk.maniaArenaH
+                    x: Math.round((desk.width - width) / 2)
+                    y: Math.round((desk.height - height) / 2) + 14
+                    radius: 12
+                    color: "#e61b1815"
+                    border.color: desk.popupBorder
+                    border.width: 2
+                    clip: true
+
+                    Row {
+                        anchors.fill: parent
+                        Repeater {
+                            model: [
+                                { lane: 0, icon: "arrowLeft", key: "D" },
+                                { lane: 1, icon: "arrowDown", key: "F" },
+                                { lane: 2, icon: "arrowUp", key: "J" },
+                                { lane: 3, icon: "arrowRight", key: "K" }
+                            ]
+                            delegate: Rectangle {
+                                id: laneCol
+                                required property var modelData
+                                readonly property bool lit: desk.laneFlash(modelData.lane)
+                                width: desk.maniaArenaW / 4
+                                height: desk.maniaArenaH
+                                color: lit ? "#33dfd1b6" : (modelData.lane % 2 === 0 ? "#11ffffff" : "transparent")
+                                border.color: "#22ffffff"
+                                border.width: 1
+
+                                Rectangle {
+                                    width: parent.width - 10
+                                    height: 54
+                                    radius: 10
+                                    x: 5
+                                    y: desk.maniaHitY - height / 2
+                                    color: laneCol.lit ? desk.popupAccent : "#2a2520"
+                                    border.color: laneCol.lit ? "#ffffff" : desk.popupText
+                                    border.width: 2
+
+                                    VectorIcon {
+                                        anchors.centerIn: parent
+                                        width: 30
+                                        height: 30
+                                        name: laneCol.modelData.icon
+                                        color: laneCol.lit ? "#1a1714" : desk.popupText
+                                    }
+                                }
+
+                                Text {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    y: desk.maniaHitY + 34
+                                    text: laneCol.modelData.key
+                                    color: desk.popupMuted
+                                    font.pixelSize: 12
+                                    font.weight: Font.Bold
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    onPressed: desk.hitManiaLane(laneCol.modelData.lane)
+                                }
+                            }
+                        }
+                    }
+
+                    Repeater {
+                        model: desk.rhythmNotes
+                        delegate: Item {
+                            id: maniaNote
+                            required property var modelData
+                            readonly property real progress: 1 - (modelData.timeMs - desk.rhythmElapsedMs) / desk.maniaScrollMs
+                            readonly property var arrowNames: ["arrowLeft", "arrowDown", "arrowUp", "arrowRight"]
+                            readonly property var arrowColors: ["#ff8da1", "#8cc8ff", "#8ef0b2", "#ffd36e"]
+                            width: desk.maniaArenaW / 4 - 12
+                            height: 48
+                            x: modelData.lane * (desk.maniaArenaW / 4) + 6
+                            y: Math.round(progress * desk.maniaHitY - height / 2)
+
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: 10
+                                color: maniaNote.arrowColors[maniaNote.modelData.lane]
+                                border.color: "#ffffff"
+                                border.width: 2
+
+                                VectorIcon {
+                                    anchors.centerIn: parent
+                                    width: 30
+                                    height: 30
+                                    name: maniaNote.arrowNames[maniaNote.modelData.lane]
+                                    color: "#1b1714"
+                                }
+                            }
+                        }
+                    }
+
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: Math.round(desk.maniaArenaH * 0.36)
+                        visible: desk.rhythmJudge.length > 0
+                        text: desk.rhythmJudge
+                        color: desk.rhythmJudge === "MISS" ? "#ff7c94" : desk.popupAccent
+                        font.pixelSize: 28
+                        font.weight: Font.Bold
+                    }
+                }
             }
 
             Rectangle {
@@ -2238,11 +2911,20 @@ ShellRoot {
                     }
 
                     Text {
-                        visible: desk.gameMode === "stars"
+                        visible: desk.gameMode === "stars" || desk.gameMode === "osu" || desk.gameMode === "mania"
                         anchors.verticalCenter: parent.verticalCenter
                         text: desk.gameTimeLeft + "s"
                         color: desk.popupMuted
                         font.pixelSize: 12
+                    }
+
+                    Text {
+                        visible: (desk.gameMode === "osu" || desk.gameMode === "mania") && desk.rhythmCombo >= 2
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "×" + desk.rhythmCombo
+                        color: desk.popupAccent
+                        font.pixelSize: 12
+                        font.weight: Font.Bold
                     }
 
                     Text {
@@ -2260,11 +2942,13 @@ ShellRoot {
                         anchors.verticalCenter: parent.verticalCenter
                         color: closeGameArea.containsMouse ? desk.popupBorder : "transparent"
 
-                        Text {
+                        VectorIcon {
                             anchors.centerIn: parent
-                            text: "×"
+                            width: 14
+                            height: 14
+                            name: "close"
                             color: desk.popupText
-                            font.pixelSize: 14
+                            strokeWidth: 2
                         }
                         MouseArea {
                             id: closeGameArea
@@ -2335,8 +3019,8 @@ ShellRoot {
 
     PanelWindow {
         id: ghostWindow
-        visible: root.dragGhost !== null && screen !== null
-        screen: root.dragGhost ? root.screenByName(root.dragGhost.screenName) : null
+        visible: root.dragGhost !== null
+        screen: root.dragGhost ? (root.screenByName(root.dragGhost.screenName) ?? root.selectedScreen) : null
         color: "transparent"
         anchors { top: true; bottom: true; left: true; right: true }
         exclusionMode: ExclusionMode.Ignore
