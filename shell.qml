@@ -9,6 +9,7 @@ ShellRoot {
     id: root
     property var outputLayout: []
     property var pendingTransfer: null
+    property var dragGhost: null
     readonly property var selectedScreen: {
         if (saved.screenName) {
             for (let i = 0; i < Quickshell.screens.length; i++) {
@@ -17,6 +18,46 @@ ShellRoot {
             }
         }
         return Quickshell.screens[0] ?? null;
+    }
+
+    function screenByName(name: string): var {
+        for (let i = 0; i < Quickshell.screens.length; i++) {
+            if (Quickshell.screens[i].name === name)
+                return Quickshell.screens[i];
+        }
+        return null;
+    }
+
+    function findScreenAt(currentName: string, centerX: real, centerY: real, cw: real, ch: real): var {
+        const rects = layoutRects();
+        if (rects.length < 2)
+            return null;
+        let cur = null;
+        for (let i = 0; i < rects.length; i++) {
+            if (rects[i].name === currentName) {
+                cur = rects[i];
+                break;
+            }
+        }
+        if (!cur)
+            return null;
+        const gx = cur.x + centerX;
+        const gy = cur.y + centerY;
+        for (let i = 0; i < rects.length; i++) {
+            const r = rects[i];
+            if (gx >= r.x && gx <= r.x + r.width && gy >= r.y && gy <= r.y + r.height) {
+                if (r.name === cur.name)
+                    return null;
+                return {
+                    name: r.name,
+                    width: r.width,
+                    height: r.height,
+                    localX: Math.max(12, Math.min(r.width - cw - 12, gx - r.x - cw / 2)),
+                    localY: Math.max(0, Math.min(r.height - ch - 12, gy - r.y - ch / 2))
+                };
+            }
+        }
+        return null;
     }
 
     function layoutRects(): var {
@@ -804,6 +845,7 @@ ShellRoot {
                 id: crab
                 width: Math.round(80 * saved.crabScale)
                 height: Math.round(62 * saved.crabScale)
+                opacity: root.dragGhost !== null ? 0 : 1
                 x: Math.round(desk.gameMode === "dino" ? desk.dinoX
                     : desk.gameMode === "flap" ? desk.flapX
                     : moving || flying || roaming ? dragX : desk.dockX)
@@ -1074,12 +1116,20 @@ ShellRoot {
                         facingRight = horizontal > 0;
                 }
 
-                function release(): void {
+                function releaseVelocity(): var {
                     const first = recentMotion[0];
                     const duration = Math.max(8, Math.min(throwWindow, motionTime - first.time)) / 1000;
                     const momentum = Math.exp(-Math.max(0, Date.now() - motionTime - 65) / 70);
-                    speedX = Math.max(-2400, Math.min(2400, (lastPointer.x - first.point.x) / duration)) * momentum;
-                    speedY = Math.max(-2400, Math.min(2400, (lastPointer.y - first.point.y) / duration)) * momentum;
+                    return {
+                        x: Math.max(-2400, Math.min(2400, (lastPointer.x - first.point.x) / duration)) * momentum,
+                        y: Math.max(-2400, Math.min(2400, (lastPointer.y - first.point.y) / duration)) * momentum
+                    };
+                }
+
+                function release(): void {
+                    const vel = releaseVelocity();
+                    speedX = vel.x;
+                    speedY = vel.y;
                     if (Math.hypot(speedX, speedY) < 410) {
                         park();
                         return;
@@ -1505,34 +1555,27 @@ ShellRoot {
                         crab.motionTime = now;
                         const rawX = crab.pressOrigin.x + dx;
                         const rawY = crab.pressOrigin.y + dy;
-                        if (desk.gameMode === "" && rawX > desk.rightLimit + 22 && changeX > 0) {
-                            const rNb = root.findNeighbor(panel.screen ? panel.screen.name : "", "right",
-                                crab.x + crab.width / 2, crab.y + crab.height / 2, crab.width, crab.height);
-                            if (rNb) {
-                                crab.transferDragLock = true;
-                                crab.dragged = true;
-                                root.pendingTransfer = {
-                                    targetName: rNb.name, width: rNb.width, height: rNb.height,
-                                    localX: rNb.localX, localY: rNb.localY,
-                                    vx: 0, vy: 0, flying: false
+                        if (desk.gameMode === "") {
+                            const target = root.findScreenAt(panel.screen ? panel.screen.name : "",
+                                rawX + crab.width / 2, rawY + crab.height / 2, crab.width, crab.height);
+                            if (target) {
+                                root.dragGhost = {
+                                    screenName: target.name,
+                                    x: target.localX,
+                                    y: target.localY,
+                                    width: target.width,
+                                    height: target.height,
+                                    facingRight: crab.facingRight,
+                                    tilt: crab.tilt
                                 };
-                                saved.screenName = rNb.name;
+                                crab.moving = true;
+                                crab.dragged = true;
+                                crab.walking = true;
+                                stopWalking.restart();
                                 return;
                             }
-                        } else if (desk.gameMode === "" && rawX < desk.leftLimit - 22 && changeX < 0) {
-                            const lNb = root.findNeighbor(panel.screen ? panel.screen.name : "", "left",
-                                crab.x + crab.width / 2, crab.y + crab.height / 2, crab.width, crab.height);
-                            if (lNb) {
-                                crab.transferDragLock = true;
-                                crab.dragged = true;
-                                root.pendingTransfer = {
-                                    targetName: lNb.name, width: lNb.width, height: lNb.height,
-                                    localX: lNb.localX, localY: lNb.localY,
-                                    vx: 0, vy: 0, flying: false
-                                };
-                                saved.screenName = lNb.name;
-                                return;
-                            }
+                            if (root.dragGhost !== null)
+                                root.dragGhost = null;
                         }
                         crab.dragX = Math.max(desk.leftLimit, Math.min(desk.rightLimit, rawX));
                         crab.dragY = Math.max(desk.topLimit, Math.min(desk.bottomLimit, rawY));
@@ -1550,12 +1593,31 @@ ShellRoot {
                             return;
                         if (mouse.button === Qt.LeftButton && crab.moving) {
                             crab.walking = false;
+                            if (root.dragGhost !== null) {
+                                const g = root.dragGhost;
+                                root.dragGhost = null;
+                                const vel = crab.releaseVelocity();
+                                const flying = Math.hypot(vel.x, vel.y) >= 410;
+                                root.pendingTransfer = {
+                                    targetName: g.screenName,
+                                    width: g.width,
+                                    height: g.height,
+                                    localX: g.x,
+                                    localY: g.y,
+                                    vx: vel.x,
+                                    vy: vel.y,
+                                    flying: flying
+                                };
+                                saved.screenName = g.screenName;
+                                return;
+                            }
                             crab.release();
                         }
                     }
 
                     onCanceled: {
                         crab.transferDragLock = false;
+                        root.dragGhost = null;
                         if (crab.moving)
                             crab.park();
                     }
@@ -2266,6 +2328,40 @@ ShellRoot {
                         if (mouse.button === Qt.LeftButton)
                             focusT3.running = true;
                     }
+                }
+            }
+        }
+    }
+
+    PanelWindow {
+        id: ghostWindow
+        visible: root.dragGhost !== null && screen !== null
+        screen: root.dragGhost ? root.screenByName(root.dragGhost.screenName) : null
+        color: "transparent"
+        anchors { top: true; bottom: true; left: true; right: true }
+        exclusionMode: ExclusionMode.Ignore
+        WlrLayershell.namespace: "desktop-crab-ghost"
+        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+        mask: Region {}
+
+        Item {
+            width: Math.round(80 * saved.crabScale)
+            height: Math.round(62 * saved.crabScale)
+            x: root.dragGhost ? Math.round(root.dragGhost.x) : 0
+            y: root.dragGhost ? Math.round(root.dragGhost.y) : 0
+
+            Item {
+                anchors.centerIn: parent
+                width: 72
+                height: 51
+                scale: saved.crabScale
+                rotation: root.dragGhost ? root.dragGhost.tilt : 0
+
+                ClawdSprite {
+                    anchors.fill: parent
+                    activity: "walk"
+                    facingRight: root.dragGhost ? root.dragGhost.facingRight : true
                 }
             }
         }
