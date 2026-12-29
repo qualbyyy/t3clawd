@@ -74,6 +74,35 @@ def theme_colors():
         return {}
 
 
+def output_layout():
+    try:
+        raw = json.loads(subprocess.check_output(
+            ["niri", "msg", "--json", "outputs"],
+            timeout=0.25,
+            stderr=subprocess.DEVNULL,
+        ))
+        if not isinstance(raw, dict):
+            return None
+        items = []
+        for name, info in raw.items():
+            if not isinstance(info, dict):
+                continue
+            logical = info.get("logical")
+            if not isinstance(logical, dict):
+                continue
+            if all(isinstance(logical.get(k), (int, float)) for k in ("x", "y", "width", "height")):
+                items.append({
+                    "name": name,
+                    "x": logical["x"],
+                    "y": logical["y"],
+                    "width": logical["width"],
+                    "height": logical["height"],
+                })
+        return sorted(items, key=lambda o: (o["x"], o["y"], o["name"]))
+    except (OSError, ValueError, TypeError, subprocess.SubprocessError):
+        return None
+
+
 def watch():
     DBusGMainLoop(set_as_default=True)
     bus = dbus.bus.BusConnection(dbus.bus.BUS_SESSION)
@@ -107,10 +136,18 @@ def watch():
     previous = None
     previous_waiting = None
     previous_colors = None
+    previous_outputs = None
     identity = None
+    tick = 0
 
     def update():
-        nonlocal database, version, previous, previous_waiting, previous_colors, identity
+        nonlocal database, version, previous, previous_waiting, previous_colors, previous_outputs, identity, tick
+        if tick % 5 == 0:
+            outputs = output_layout()
+            if outputs is not None and outputs != previous_outputs:
+                emit(type="outputs", outputs=outputs)
+                previous_outputs = outputs
+        tick += 1
         colors = theme_colors()
         if colors != previous_colors:
             emit(type="theme", colors=colors)
