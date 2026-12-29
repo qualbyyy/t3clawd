@@ -6,6 +6,17 @@ import Quickshell.Io
 import Quickshell.Wayland
 
 ShellRoot {
+    id: root
+    readonly property var selectedScreen: {
+        if (saved.screenName) {
+            for (let i = 0; i < Quickshell.screens.length; i++) {
+                if (Quickshell.screens[i].name === saved.screenName)
+                    return Quickshell.screens[i];
+            }
+        }
+        return Quickshell.screens[0] ?? null;
+    }
+
     Settings {
         id: saved
         location: "file://" + Quickshell.stateDir + "/position.ini"
@@ -17,11 +28,20 @@ ShellRoot {
         property bool roam: true
         property real crabScale: 1.0
         property string language: "en"
+        property string screenName: ""
     }
 
     PanelWindow {
         id: panel
-        screen: Quickshell.screens[0] ?? null
+        screen: root.selectedScreen
+        onScreenChanged: {
+            crab.roaming = false;
+            crab.moving = false;
+            crab.flying = false;
+            crab.walking = false;
+            crab.impact = 0;
+            crab.tilt = 0;
+        }
         color: "transparent"
         anchors { top: true; bottom: true; left: true; right: true }
         exclusionMode: ExclusionMode.Ignore
@@ -88,6 +108,7 @@ ShellRoot {
                     sizeSmall: "Small",
                     sizeMedium: "Normal",
                     sizeLarge: "Large",
+                    display: "Display",
                     language: "Language",
                     on: "On",
                     off: "Off"
@@ -107,6 +128,7 @@ ShellRoot {
                     sizeSmall: "Мелкий",
                     sizeMedium: "Обычный",
                     sizeLarge: "Крупный",
+                    display: "Дисплей",
                     language: "Язык",
                     on: "Вкл",
                     off: "Выкл"
@@ -126,6 +148,7 @@ ShellRoot {
                     sizeSmall: "Pequeño",
                     sizeMedium: "Normal",
                     sizeLarge: "Grande",
+                    display: "Pantalla",
                     language: "Idioma",
                     on: "Sí",
                     off: "No"
@@ -145,6 +168,7 @@ ShellRoot {
                     sizeSmall: "Klein",
                     sizeMedium: "Normal",
                     sizeLarge: "Groß",
+                    display: "Bildschirm",
                     language: "Sprache",
                     on: "An",
                     off: "Aus"
@@ -164,6 +188,7 @@ ShellRoot {
                     sizeSmall: "小",
                     sizeMedium: "中",
                     sizeLarge: "大",
+                    display: "ディスプレイ",
                     language: "言語",
                     on: "オン",
                     off: "オフ"
@@ -1137,6 +1162,58 @@ ShellRoot {
                                         hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: saved.crabScale = sizeBtn.modelData.value
+                                    }
+                                }
+                            }
+                        }
+
+                        Text {
+                            x: 8
+                            visible: Quickshell.screens.length > 1
+                            text: desk.t.display
+                            color: desk.popupMuted
+                            font.pixelSize: 11
+                        }
+
+                        Flow {
+                            width: parent.width
+                            visible: Quickshell.screens.length > 1
+                            spacing: 4
+
+                            Repeater {
+                                model: Quickshell.screens
+                                delegate: Rectangle {
+                                    id: screenBtn
+                                    required property var modelData
+                                    readonly property bool active: root.selectedScreen !== null
+                                        && root.selectedScreen.name === modelData.name
+                                    readonly property int cols: Math.min(3, Math.max(1, Quickshell.screens.length))
+                                    width: Math.floor((content.width - 4 * (cols - 1)) / cols)
+                                    height: 28
+                                    radius: 4
+                                    color: screenArea.containsMouse ? desk.popupBorder : "transparent"
+                                    border.color: active ? desk.popupAccent : desk.popupBorder
+                                    border.width: 1
+
+                                    Text {
+                                        anchors.left: parent.left
+                                        anchors.right: parent.right
+                                        anchors.leftMargin: 6
+                                        anchors.rightMargin: 6
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        horizontalAlignment: Text.AlignHCenter
+                                        elide: Text.ElideMiddle
+                                        text: screenBtn.modelData.name
+                                        color: screenBtn.active ? desk.popupAccent : desk.popupText
+                                        font.pixelSize: 11
+                                        font.weight: screenBtn.active ? Font.DemiBold : Font.Normal
+                                    }
+                                    MouseArea {
+                                        id: screenArea
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: saved.screenName = screenBtn.modelData.name
                                     }
                                 }
                             }
